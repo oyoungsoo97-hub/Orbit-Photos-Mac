@@ -1,0 +1,163 @@
+import AppKit
+import Photos
+import SwiftUI
+import CoreLocation
+import ImageIO
+import UniformTypeIdentifiers
+import Vision
+import CryptoKit
+
+enum Kind: Int, CaseIterable, Identifiable {
+    case scenes, city, people, food, pet, screen, paper, other
+    var id:Int { rawValue }
+    var name:String { ["자연과 풍경","여행과 도시","인물","음식과 카페","동물","스크린샷","문서","기타"][rawValue] }
+    var icon:String { ["mountain.2.fill","airplane","person.2.fill","fork.knife","pawprint.fill","rectangle.dashed","doc.text.fill","square.grid.2x2.fill"][rawValue] }
+    var rgb:SIMD3<Float> { [SIMD3<Float>(0.28,0.87,0.76),SIMD3(0.37,0.67,1),SIMD3(1,0.48,0.68),SIMD3(1,0.68,0.28),SIMD3(0.8,0.62,1),SIMD3(0.57,0.85,1),SIMD3(0.82,0.9,0.44),SIMD3(0.68,0.73,0.9)][rawValue] }
+    var color: Color { Color(red:Double(rgb.x),green:Double(rgb.y),blue:Double(rgb.z)) }
+}
+enum Origin { case demo, folder, photos }
+enum Page:Equatable { case space, grid, review, kind(Kind), days, advice }
+enum Span: String, CaseIterable { case month = "최근 30일", year = "올해", all = "전체 기간"
+    var start:Date? { switch self {case .month: return Calendar.current.date(byAdding:.day,value:-30,to:Date())
+    case .year:return Calendar.current.dateInterval(of:.year,for:Date())?.start
+    case .all:return nil} }
+}
+func byteText(_ bytes:Int64)->String { ByteCountFormatter.string(fromByteCount:bytes,countStyle:.file) }
+func dayText(_ d: Date?) -> String {
+    guard let d else { return "날짜 없음" }
+    let c=Calendar.current.dateComponents([.year,.month,.day],from:d)
+    return String(format:"%04d.%02d.%02d",c.year ?? 0,c.month ?? 0,c.day ?? 0)
+}
+struct Input {
+    var url:URL? = nil
+    var asset:PHAsset? = nil
+    var name:String
+    var date:Date? = nil
+    var location:CLLocation? = nil
+    var favorite=false
+    var size:Int64=0
+    var w=0, h=0
+    var screenshot=false
+    var demo:CGImage? = nil
+    var network=false
+    func image(_ maxSide:Int)->CGImage? {
+        if let demo {return demo}
+        if let url,let s=CGImageSourceCreateWithURL(url as CFURL,nil) {
+            return readSmall(s,maxSide)
+        }
+        guard let asset else {return nil}
+        var value:CGImage?
+        let o=PHImageRequestOptions()
+        o.isNetworkAccessAllowed=network
+        o.isSynchronous=true
+        o.deliveryMode = .highQualityFormat
+        o.resizeMode = .fast
+        PHImageManager.default().requestImage(for:asset,targetSize:CGSize(width:maxSide,height:maxSide),contentMode:.aspectFit,options:o) { pic,info in
+            if info?[PHImageErrorKey] == nil {value=pic?.cgImage(forProposedRect:nil,context:nil,hints:nil)}
+        }
+        return value
+    }
+}
+func readSmall(_ s:CGImageSource,_ side:Int)-> CGImage? {
+    CGImageSourceCreateThumbnailAtIndex(s,0,[kCGImageSourceCreateThumbnailFromImageAlways:true,kCGImageSourceCreateThumbnailWithTransform:true,kCGImageSourceThumbnailMaxPixelSize:side,kCGImageSourceShouldCacheImmediately:true] as CFDictionary)
+}
+func scaled(_ image:CGImage,_ side:Int)->CGImage {
+    let factor=min(1,CGFloat(side)/CGFloat(max(image.width,image.height)))
+    let w=max(1,Int(CGFloat(image.width)*factor)),h=max(1,Int(CGFloat(image.height)*factor))
+    guard let c=CGContext(data:nil,width:w,height:h,bitsPerComponent:8,bytesPerRow:4*w,space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue) else{return image}
+    c.interpolationQuality = .high
+    c.draw(image,in:CGRect(x:0,y:0,width:w,height:h))
+    return c.makeImage() ?? image
+}
+func thumbData(_ image:CGImage)->Data {
+    let data=NSMutableData()
+    if let dst=CGImageDestinationCreateWithData(data,UTType.jpeg.identifier as CFString,1,nil){
+        CGImageDestinationAddImage(dst,scaled(image,236),[kCGImageDestinationLossyCompressionQuality:0.77] as CFDictionary)
+        CGImageDestinationFinalize(dst)
+    }
+    return data as Data
+}
+final class Shot:Identifiable {
+    let id=UUID()
+    var input:Input
+    var kind:Kind
+    var sub:String
+    let thumb:Data
+    var quality:Double=0
+    var edges:Double=0, black:Double=0, white:Double=0, variation:Double=0
+    var measured=false
+    var fingerprint:VNFeaturePrintObservation?
+    var dh:UInt64=0
+    var tones=[UInt8]()
+    var digest:Data?
+    init(_ input: Input,_ image:CGImage,_ kind:Kind,_ sub:String="") {
+        self.input=input;self.kind=kind;self.sub=sub;thumb=thumbData(image)
+    }
+    var preview:CGImage? { guard let s=CGImageSourceCreateWithData(thumb as CFData,nil) else{return nil};return CGImageSourceCreateImageAtIndex(s,0,nil) }
+    var dateName:String {dayText(input.date)}
+    var pixels:String { "\(input.w) × \(input.h)" }
+    var weight:Double { (input.favorite ? 10000 : 0) + log2(Double(max(1,input.w*input.h))) * 2.4 + log(1+quality)*4 }
+}
+struct Match:Identifiable {
+    let id=UUID()
+    var shots:[Shot]
+    var exact:Bool
+}
+struct Library {
+    var id=UUID()
+    var origin:Origin = .demo
+    var label="체험용 사진"
+    var items=[Shot]()
+    var groups=[Match]()
+    var proposals=[Advice]()
+    var skipped=0
+    var visionFailures=0
+    var root:URL?
+    var byKind:[Kind:[Shot]] { Dictionary(grouping:items,by:\.kind) }
+    var kinds:[Kind] { let k = byKind;return Kind.allCases.filter{k[$0] != nil} }
+    var byDay:[String:[Shot]] { Dictionary(grouping:items,by:\.dateName) }
+    var suggested:Set<UUID> {Set(proposals.filter{$0.autoMark}.map(\.id))}
+    static func sample()->Library {
+        var data=Library()
+        guard let url=Bundle.main.url(forResource:"Demo",withExtension:"png"),let s=CGImageSourceCreateWithURL(url as CFURL,nil),let atlas=CGImageSourceCreateImageAtIndex(s,0,nil) else {return data}
+        let cats:[Kind]=[.scenes,.scenes,.city,.scenes,.people,.people,.people,.people,.food,.food,.food,.food,.pet,.pet,.city,.city]
+        let names=["제주 해안","후지산","서울의 노을","여름 하늘","봄날","우리의 바다","필름 카메라","꽃밭","딸기 케이크","비빔밥","아침 카페","귤나무","산책","낮잠","숲길","서울의 밤"]
+        let side=CGFloat(atlas.width)/4
+        for i in 0..<16 {
+            let frame=CGRect(x:CGFloat(i%4)*side+2,y:CGFloat(i/4)*side+2,width:side-4,height:side-4)
+            guard let pic=atlas.cropping(to:frame) else {continue}
+            let d=Date(timeIntervalSince1970:1782432000-Double(i/4)*86400)
+            var input=Input(name:names[i]+".jpg",date:d,w:pic.width,h:pic.height,demo:pic)
+            let shot=Shot(input,pic,cats[i]);shot.input.size=Int64(shot.thumb.count);data.items.append(shot)
+            if [1,6,12].contains(i) {
+                let exact=i==1
+                let img=exact ? pic : (pic.cropping(to:CGRect(x:16,y:16,width:270,height:270)) ?? pic)
+                input.name=names[i]+" 2.jpg";input.demo=img;input.w=img.width;input.h=img.height
+                let b=Shot(input,img,cats[i]);b.input.size=Int64(b.thumb.count)
+                data.items.append(b)
+                data.groups.append(Match(shots:[shot,b],exact:exact))
+            }
+        }
+        data.assess()
+        return data
+    }
+}
+final class Stopper {
+    private let lock=NSLock()
+    private var stopped=false
+    func stop(){lock.lock();stopped=true;lock.unlock()}
+    var cancelled:Bool {lock.lock();defer{lock.unlock()};return stopped}
+}
+struct ScanError:LocalizedError {
+    let note:String
+    init(_ s:String){note=s}
+    var errorDescription:String?{note}
+}
+struct Phase {
+    var title:String
+    var n=0
+    var total=0
+    var tiles:[Data]=[]
+    var progress:Double { total>0 ? Double(n)/Double(total):0 }
+}
+

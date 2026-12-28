@@ -1,0 +1,14 @@
+.DS_Store
+._*
+Build/
+.build/
+ModuleCache/
+DerivedData/
+*.dSYM/
+*.app/
+*.zip
+*.mp4
+*.p12
+*.mobileprovision
+.env
+.env.*
