@@ -65,9 +65,20 @@ import UniformTypeIdentifiers
             last=p.n
         }
         #endif
+        #if LEGACY
         let data=try task.load(folder:dir,span:.all,network:false)
+        let inspected=data.items.count
+        #else
+        let quick=proc.environment["ORBIT_EXACT"]=="1"
+        let data=try task.load(folder:dir,span:.all,network:false,exactOnly:quick)
+        let inspected=data.exactScope ?? data.items.count
+        if quick {
+            precondition(!data.groups.isEmpty && data.groups.allSatisfy{$0.exact})
+            print("inspected",inspected,"confirmed",data.items.count)
+        }
+        #endif
         let time=proc.systemUptime-start
-        print(String(format:"%.3fs %.1f photos/s",time,Double(data.items.count)/time),"images",data.items.count,"groups",data.groups.count,"visionFailures",data.visionFailures,"skipped",data.skipped)
+        print(String(format:"%.3fs %.1f photos/s",time,Double(inspected)/time),"images",data.items.count,"groups",data.groups.count,"visionFailures",data.visionFailures,"skipped",data.skipped)
         print(data.byKind.map{($0.key.name,$0.value.count)}.sorted{$0.1>$1.1})
         if let file=ProcessInfo.processInfo.environment["ORBIT_REPORT"] {
             let labels=data.items.map{[$0.input.name,$0.kind.name,$0.sub].joined(separator:"|")}.sorted()
@@ -81,6 +92,6 @@ import UniformTypeIdentifiers
         if previews==0 {exit(5)}
         #endif
         let expected=ProcessInfo.processInfo.environment["ORBIT_EXPECTED"].flatMap{Int($0)} ?? 240
-        guard data.items.count==expected && data.visionFailures==0 && data.skipped==0 else {exit(2)}
+        guard inspected==expected && data.visionFailures==0 && data.skipped==0 else {exit(2)}
     }
 }

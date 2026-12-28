@@ -41,6 +41,7 @@ struct Input {
     var demo:CGImage? = nil
     var network=false
     var changed:Date?
+    var repeatedSize=false
     func image(_ maxSide:Int,manager:PHImageManager = .default())->CGImage? {
         if let demo {return demo}
         if let url,let s=CGImageSourceCreateWithURL(url as CFURL,nil) {
@@ -118,6 +119,7 @@ struct Library {
     var skipped=0
     var visionFailures=0
     var reused=0,shared=0
+    var exactScope:Int?
     var elapsed:Double=0
     var usedCache=false
     var root:URL?
@@ -190,6 +192,7 @@ struct Phase {
     var counts=[Kind:Int]()
     var active=[String]()
     var processing=0
+    var exactScope:Int?
     var recent=[Sample]()
     var live:Sample?
     var cacheEnabled=false
@@ -203,7 +206,8 @@ struct Sample:Identifiable {
     let kind:Kind?
     let action:String,explain:String,detail:String
     init(_ s:Shot,photo:CGImage?,action:String,explain:String,detail:String,ready:Bool=true){
-        id=s.id;self.photo=photo;name=s.input.name;day=dayText(s.input.date);size=s.pixels
+        id=s.id;self.photo=photo;name=s.input.name;day=dayText(s.input.date)
+        size=s.input.w>0 && s.input.h>0 ? s.pixels:(s.input.size>0 ? byteText(s.input.size):"크기 확인 중")
         kind=ready ? s.kind:nil;self.action=action;self.explain=explain;self.detail=detail
     }
 }

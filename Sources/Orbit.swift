@@ -78,6 +78,7 @@ struct Sidebar:View {
                     Text("사진 앱이나 폴더를 선택해\n내 사진으로 시작하세요.").font(.system(size:12)).lineSpacing(3).foregroundStyle(subdued)
                 } else {
                     Text(data.label).lineLimit(1).font(.headline)
+                    if let n=data.exactScope {Text("검사 \(n.formatted())장 · 일치 \(data.items.count.formatted())장").foregroundStyle(ice).font(.caption)}
                     if data.elapsed>0 {
                         Text("분석 \(durationLabel(data.elapsed)) · 재사용 \(data.reused.formatted())장").foregroundStyle(subdued).font(.caption).lineLimit(2)
                         if data.shared>0 {Text("반복 인식 생략 \(data.shared.formatted())장").foregroundStyle(ice).font(.caption)}
@@ -98,6 +99,9 @@ struct Header:View {
     var body:some View {
         HStack(spacing:10) {
             Text(title).font(.system(size:22,weight:.bold))
+            if m.library.exactScope != nil {
+                Text("동일 사진만").font(.caption).foregroundStyle(ice).padding(.horizontal,8).padding(.vertical,5).surface(7,ice.opacity(0.09))
+            }
             if m.library.origin == .demo {
                 Text("체험 모드").font(.system(size:11,weight:.semibold)).foregroundStyle(ice).padding(.horizontal,9).padding(.vertical,5).surface(7,ice.opacity(0.09))
             }

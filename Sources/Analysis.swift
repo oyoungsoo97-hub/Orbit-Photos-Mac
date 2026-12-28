@@ -43,6 +43,13 @@ final class Analyzer {
                 files.append(Input(url:url,name:name,date:v.creationDate,size:Int64(v.fileSize ?? 0),screenshot:screen,changed:v.contentModificationDate))
                 if files.count%64==0 {log.list(files.count)}
             }
+            // Equal bytes require equal lengths. Only precheck small files
+            // when another file of the same size exists in this selection.
+            var seen=Set<Int64>(),repeated=Set<Int64>()
+            for f in files where f.size>0 && f.size<=8*1024*1024 {
+                if !seen.insert(f.size).inserted {repeated.insert(f.size)}
+            }
+            for i in files.indices {files[i].repeatedSize=repeated.contains(files[i].size)}
             return (files.count,unreadable,nil,{files[$0]})
         }
         let opt=PHFetchOptions()
@@ -73,7 +80,7 @@ final class Analyzer {
         }
         return s
     }
-    func load(folder:URL?, span:Span, network:Bool,album:PHAssetCollection?=nil) throws -> Library {
+    func load(folder:URL?, span:Span, network:Bool,album:PHAssetCollection?=nil,exactOnly:Bool=false) throws -> Library {
         let began=stop.clock
         var lib=Library(origin:folder == nil ? .photos:.folder,label:folder?.lastPathComponent ?? (album?.localizedTitle ?? "사진 보관함"),root:folder)
         let cache=cacheRoot.flatMap{AnalysisCache(directory:$0)}
@@ -83,22 +90,32 @@ final class Analyzer {
         let (count,unreadable,assets,source)=try inputs(folder,span,network,album,log)
         try check()
         guard count>0 else {throw ScanError("선택한 범위에 읽을 수 있는 사진이 없어요. 기간이나 폴더, 사진 접근 권한을 확인해 주세요.")}
-        let jobs=min(lanes,count)
         let manager:PHCachingImageManager?=folder==nil ? PHCachingImageManager():nil
+        let selected=exactOnly ? try exactSelection(count,source,log,manager,unreadable):nil
+        let workCount=selected?.count ?? count
+        let jobs=min(lanes,workCount)
+        if exactOnly {lib.exactScope=count}
         let preheater:PhotoWindow?
-        if !network,let manager,let assets {preheater=PhotoWindow(manager,assets:assets,width:jobs*5)}
+        if !exactOnly,!network,let manager,let assets {preheater=PhotoWindow(manager,assets:assets,width:jobs*5)}
         else {preheater=nil}
-        log.start(1,"사진 분류와 화질 분석",count,lanes:jobs)
+        log.start(exactOnly ? 3:1,exactOnly ? "일치한 사진의 분류와 보관 주의 확인":"사진 분류와 화질 분석",workCount,lanes:jobs)
         let memo=RecognitionMemo()
         let pipeline=ScanPipeline(jobs,photos:folder==nil)
-        lib.items=WorkList<Shot>(count).run(pipeline.readers,stop:stop){_,i in
-            var input=source(i)
+        lib.items=WorkList<Shot>(workCount).run(pipeline.readers,stop:stop){_,i in
+            let proof=selected?[i]
+            var input=proof?.input ?? source(i)
+            if input.asset != nil {input.size=0}
             let file=self.fileInfo(&input)
             if input.url != nil && file==nil {log.classified(i,nil);return nil}
             let s=Shot(input)
+            s.digest=proof?.digest
             if let cache {
                 s.key=AnalysisCache.key(input)
                 if cache.restore(s) {
+                    if let proof {
+                        s.digest=proof.digest;s.input.size=proof.input.size
+                        cache.saveDigest(s)
+                    }
                     let preview=log.claim(s)
                     let globe=self.reserve(s.kind)
                     if preview || globe {
@@ -110,24 +127,49 @@ final class Analyzer {
                     return s
                 }
             }
+            if let proof {s.input.size=proof.input.size}
             preheater?.advance(i)
-            if let a=input.asset {
-                if let name=PHAssetResource.assetResources(for:a).first(where:{$0.type == .photo})?.originalFilename{s.input.name=name}
-            }
+            let filename=input.asset.map(AssetFilename.init)
             log.foreground(i,s.input.name)
             let side=input.screenshot ? 1000:512
-            let pic=file.map{readSmall($0,side)} ?? input.image(side,manager:manager ?? PHImageManager.default())
-            guard let image=pic else {log.classified(i,nil);return nil}
-            self.measure(s,image)
-            let key=RecognitionMemo.Key(image,screenshot:s.input.screenshot)
-            if let key,s.measured,memo.restore(key,into:s) {
-                if log.claim(s){log.inspecting(s,scaled(image,480),"분석 결과 공유","이전 사진과 분석용 이미지가 일치합니다. 원본은 따로 비교합니다.")}
-                if self.reserve(s.kind) {s.thumb=thumbData(image)}
+            let rawKey:RecognitionMemo.FileKey?
+            if let bytes=proof?.digest,input.url != nil {
+                rawKey=RecognitionMemo.FileKey(bytes:bytes,screenshot:input.screenshot,width:input.w,height:input.h)
+            } else if input.repeatedSize,let url=input.url,
+               let bytes=try? Data(contentsOf:url,options:.mappedIfSafe),bytes.count==input.size {
+                let digest=Data(SHA256.hash(data:bytes))
+                rawKey=RecognitionMemo.FileKey(bytes:digest,screenshot:input.screenshot,width:input.w,height:input.h)
+                s.digest=digest
+            } else {rawKey=nil}
+            func reuse(_ other:Shot,_ im:CGImage?){
+                let preview=log.claim(s),globe=self.reserve(s.kind)
+                if preview || globe {
+                    let pic=im ?? other.preview ?? s.input.image(400)
+                    if globe,let pic {s.thumb=other.thumb.isEmpty ? thumbData(pic):other.thumb}
+                    if preview {log.inspecting(s,pic.map{scaled($0,480)},"같은 이미지 확인","같은 입력의 인식 결과와 화질 측정값을 사용합니다.")}
+                }
                 cache?.save(s)
                 log.classified(i,s,shared:true)
+            }
+            if let rawKey,let same=memo.restore(nil,file:rawKey,into:s,stop:self.stop){
+                reuse(same,nil)
                 return s
             }
+            let pic=file.map{readSmall($0,side)} ?? input.image(side,manager:manager ?? PHImageManager.default())
+            if let name=filename?.resolve() {
+                s.input.name=name
+                log.foreground(i,name)
+            }
+            guard let image=pic else {log.classified(i,nil);return nil}
+            let key=RecognitionMemo.Key(image,screenshot:s.input.screenshot)
+            if let key,let same=memo.restore(key,into:s,stop:self.stop) {
+                if let rawKey {memo.save(nil,file:rawKey,from:same)}
+                reuse(same,image)
+                return s
+            }
+            self.measure(s,image)
             pipeline.submit(self.stop){budget,slot in
+                defer {memo.finish(key)}
                 log.processing(i,budget)
                 if log.claim(s) {
                     let action=s.input.screenshot ? "스크린샷 문자 인식":"장면과 얼굴 분석"
@@ -137,7 +179,7 @@ final class Analyzer {
                 if s.fingerprint.isEmpty || !s.measured {s.incomplete=true}
                 if self.reserve(s.kind) {s.thumb=thumbData(image)}
                 if !s.incomplete {
-                    if let key {memo.save(key,from:s)}
+                    memo.save(key,file:rawKey,from:s)
                     cache?.save(s)
                 }
                 log.classified(i,s,failed:s.incomplete)
@@ -153,7 +195,20 @@ final class Analyzer {
         lib.visionFailures=log.failures;lib.skipped=unreadable+log.snapshot.skipped;lib.reused=log.snapshot.reused;lib.shared=log.snapshot.shared
         guard !lib.items.isEmpty else {throw ScanError("사진을 불러오지 못했어요. 파일 권한을 확인하거나 iCloud 사진 다운로드를 허용해 주세요.")}
         lib.items.sort{($0.input.date ?? .distantPast) > ($1.input.date ?? .distantPast)}
-        lib.groups=try groups(lib.items,log,cache)
+        if exactOnly {
+            var sets=[Data:[Shot]]()
+            for s in lib.items {if let key=s.digest {sets[key,default:[]].append(s)}}
+            lib.groups=sets.values.compactMap{ pile in
+                guard pile.count>1,pile.allSatisfy({$0.input.size==pile[0].input.size}) else{return nil}
+                return Match(shots:pile.sorted{$0.weight>$1.weight},exact:true)
+            }.sorted{($0.shots[0].input.date ?? .distantPast)>($1.shots[0].input.date ?? .distantPast)}
+            let ids=Set(lib.groups.flatMap{$0.shots.map(\.id)})
+            lib.items.removeAll{!ids.contains($0.id)}
+            if lib.groups.isEmpty {throw NoVerifiedMatches(count:count,missed:lib.skipped)}
+            for s in lib.items {s.fingerprint=[];s.tones=[]}
+        }else{
+            lib.groups=try groups(lib.items,log,cache)
+        }
         try check()
         log.start(4,"보관할 사진과 추천 이유 정리",0)
         lib.reindex();lib.assess()
@@ -176,22 +231,9 @@ final class Analyzer {
             try handler.perform([printJob,identify,faces])
             let labels=(identify.results ?? []).prefix(14).filter{$0.confidence>0.20}.map{$0.identifier.lowercased()}
             let faceCount=(faces.results ?? []).filter{$0.boundingBox.width>0.055}.count
-            let rules:[(Kind,String)]=[
-                (.paper,"document receipt handwriting invoice newspaper spreadsheet whiteboard business_card book_cover printed_text"),
-                (.people,"portrait selfie"),(.pet,"animal dog cat puppy kitten bird reptile mammal fish insect wildlife"),
-                (.food,"food meal fruit beverage drink bread plate dessert pizza salad dinner lunch breakfast coffee cake vegetable seafood restaurant pastry sushi cooking"),
-                (.city,"city building monument architecture temple tower skyline street urban airplane airport bridge road train landmark vehicle night_view castle palace downtown"),
-                (.scenes,"landscape nature outdoor beach sea ocean coast forest water lake mountain river sky tree flower sunset plant sunrise garden snow countryside waterfall cloud rock"),
-                (.people,"person people human clothing")]
-            for (k,words) in rules {
-                if k == .people && faceCount>0 {item.kind=k;item.insight="화면에서 뚜렷한 얼굴 \(faceCount)개를 찾았어요.";break}
-                let terms=words.components(separatedBy:" ")
-                let hits=labels.filter{l in terms.contains{l.contains($0)}}
-                if !hits.isEmpty {
-                    item.kind=k
-                    item.insight="장면 인식 단서  "+hits.prefix(3).map{Self.display($0)}.joined(separator:" · ")
-                    break
-                }
+            if let (k,hits)=SceneRules.best(labels,faces:faceCount) {
+                item.kind=k
+                item.insight=hits.isEmpty ? "화면에서 뚜렷한 얼굴 \(faceCount)개를 찾았어요.":"장면 인식 단서  "+hits.map{Self.display($0)}.joined(separator:" · ")
             }
         }
         if let observation=printJob.results?.first {
@@ -371,5 +413,85 @@ private final class PhotoWindow {
         batches.append((pictures,screens))
         if batches.count>2 {apply(batches.removeFirst(),start:false)}
         apply((pictures,screens),start:true)
+    }
+}
+
+// The small signature only selects candidates. No match or suggestion is
+// emitted until the current still-image bytes agree in both length and SHA-256.
+struct NoVerifiedMatches:LocalizedError {
+    let count:Int,missed:Int
+    var errorDescription:String? {
+        let skipped=missed>0 ? " 읽지 못한 항목은 \(missed.formatted())개입니다.":""
+        return "\(count.formatted())장 중 파일 내용이 같다고 확인한 사진이 없어요."+skipped+" 비슷한 컷도 보려면 전체 분석을 사용하세요."
+    }
+}
+extension Analyzer {
+    private struct Probe:Hashable {
+        let w,h:Int
+        let size:Int64
+        let pattern:UInt64
+        let tone:Int
+    }
+    private func signature(_ image:CGImage,_ input:Input)->Probe? {
+        var px=[UInt8](repeating:0,count:72)
+        let ok=px.withUnsafeMutableBytes {p ->Bool in
+            guard let c=CGContext(data:p.baseAddress,width:9,height:8,bitsPerComponent:8,bytesPerRow:9,space:CGColorSpaceCreateDeviceGray(),bitmapInfo:0) else{return false}
+            c.interpolationQuality = .high
+            c.draw(image,in:CGRect(x:0,y:0,width:9,height:8))
+            return true
+        }
+        guard ok else{return nil}
+        var hash:UInt64=0
+        for y in 0..<8 {for x in 0..<8 {
+            let i=y*9+x
+            hash=(hash << 1) | (px[i]>px[i+1] ? 1:0)
+        }}
+        let mean=px.reduce(0){$0+Int($1)}/px.count
+        return Probe(w:input.w,h:input.h,size:0,pattern:hash,tone:mean/16)
+    }
+    private func exactSelection(_ count:Int,_ source:(Int)->Input,_ log:ScanProgress,_ manager:PHCachingImageManager?,_ unreadable:Int)throws->[Shot] {
+        let workers=min(count,lanes+2)
+        log.setExactScope(count)
+        log.start(1,"동일 사진 후보 선별",count,lanes:workers)
+        let probes=WorkList<(Probe,Shot)>(count).run(workers,stop:stop){_,i in
+            let input=source(i),s=Shot(input)
+            let sample=log.claim(s)
+            let key:Probe?
+            let image:CGImage?
+            if let asset=input.asset {
+                if sample {s.input.name=AssetFilename(asset).resolve() ?? input.name}
+                image=input.image(128,manager:manager ?? PHImageManager.default())
+                key=image.flatMap{self.signature($0,input)}
+            }else{
+                image=sample ? input.image(360):nil
+                key=Probe(w:0,h:0,size:input.size,pattern:0,tone:0)
+            }
+            let note=key==nil ? "사진을 읽지 못해 건너뛰었어요.":(input.asset==nil ? "파일 크기가 같은 후보를 찾고 있어요.":"해상도와 축소판의 밝기 패턴을 확인하고 있어요.")
+            log.checked(s,photo:image,sampled:sample,failed:key==nil,detail:note)
+            guard let key else{return nil}
+            return (key,s)
+        }
+        try check()
+        var counts=[Probe:Int]()
+        for (k,_) in probes {counts[k,default:0]+=1}
+        let targets=probes.compactMap{(counts[$0.0] ?? 0)>1 ? $0.1:nil}
+        let jobs=min(3,lanes,targets.count)
+        guard !targets.isEmpty else {throw NoVerifiedMatches(count:count,missed:unreadable+log.snapshot.skipped)}
+        log.start(2,"후보의 파일 내용 대조",targets.count,lanes:jobs)
+        let matches=WorkList<Shot>(targets.count).run(jobs,stop:stop){_,i in
+            let s=targets[i],sample=log.claim(s)
+            if sample,let asset=s.input.asset {s.input.name=AssetFilename(asset).resolve() ?? s.input.name}
+            let pic=sample ? s.input.image(320):nil
+            self.hashAndSize(s)
+            let failed=s.digest==nil || s.input.size<=0
+            log.checked(s,photo:pic,sampled:sample,failed:failed,detail:failed ? "파일을 확인할 수 없어 제외했어요.":"파일의 크기와 전체 데이터로 일치 여부를 확인합니다.")
+            return failed ? nil:s
+        }
+        try check()
+        var byDigest=[Data:Int]()
+        for s in matches {if let d=s.digest {byDigest[d,default:0]+=1}}
+        let result=matches.filter{ s in s.digest.map{byDigest[$0,default:0]>1} ?? false }
+        guard !result.isEmpty else {throw NoVerifiedMatches(count:count,missed:unreadable+log.snapshot.skipped)}
+        return result
     }
 }

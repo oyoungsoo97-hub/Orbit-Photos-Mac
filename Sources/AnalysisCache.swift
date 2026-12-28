@@ -55,7 +55,7 @@ final class AnalysisCache {
         sqlite3_busy_timeout(db,1200)
         guard sqlite3_exec(db,"PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA cache_size=-12288; CREATE TABLE IF NOT EXISTS features (k BLOB PRIMARY KEY, summary BLOB NOT NULL, vec BLOB NOT NULL, digest BLOB, bytes INTEGER);",nil,nil,nil)==SQLITE_OK,
               sqlite3_prepare_v2(db,"SELECT summary,vec,digest,bytes FROM features WHERE k=?",-1,&fetch,nil)==SQLITE_OK,
-              sqlite3_prepare_v2(db,"INSERT OR REPLACE INTO features(k,summary,vec) VALUES(?,?,?)",-1,&insert,nil)==SQLITE_OK,
+              sqlite3_prepare_v2(db,"INSERT OR REPLACE INTO features(k,summary,vec,digest,bytes) VALUES(?,?,?,?,?)",-1,&insert,nil)==SQLITE_OK,
               sqlite3_prepare_v2(db,"UPDATE features SET digest=?,bytes=? WHERE k=?",-1,&hashUpdate,nil)==SQLITE_OK else{return nil}
     }
     deinit{
@@ -111,6 +111,9 @@ final class AnalysisCache {
         guard begin() else{return}
         blob(insert,1,k);blob(insert,2,data)
         _=s.fingerprint.withUnsafeBytes{sqlite3_bind_blob(insert,3,$0.baseAddress,Int32($0.count),transient)}
+        if let digest=s.digest {
+            blob(insert,4,digest);sqlite3_bind_int64(insert,5,s.input.size)
+        }else{sqlite3_bind_null(insert,4);sqlite3_bind_null(insert,5)}
         finish(insert)
     }
     func saveDigest(_ s:Shot){

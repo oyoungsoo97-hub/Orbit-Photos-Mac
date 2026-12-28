@@ -11,12 +11,13 @@ import UniformTypeIdentifiers
         let root=URL(fileURLWithPath:options[2],isDirectory:true)
         let fm=FileManager.default
         let gb:UInt64=1_073_741_824
-        precondition(ScanPipeline.workerCount(cores:8,ram:8*gb)==5)
+        precondition(ScanPipeline.workerCount(cores:8,ram:8*gb)==6)
         precondition(ScanPipeline.budget(5,thermal:.nominal,memory:.normal)==5)
         precondition(ScanPipeline.budget(5,thermal:.serious,memory:.normal)==2)
         precondition(ScanPipeline.budget(5,thermal:.nominal,memory:.warning)==2)
         precondition(ScanPipeline.budget(5,thermal:.critical,memory:.normal)==1)
         precondition(ScanPipeline.budget(5,thermal:.nominal,memory:.critical)==1)
+        precondition(ScanPipeline.budget(6,thermal:.fair,memory:.normal)==5)
         print("PASS 8 GB worker budget and pressure limits")
         guard !fm.fileExists(atPath:root.path) else{throw ScanError("Pass a fresh output directory")}
         try fm.createDirectory(at:root,withIntermediateDirectories:true)
@@ -57,6 +58,7 @@ import UniformTypeIdentifiers
         print("PASS edited item rescanned, 239 hits; kept",next.items.filter{!$0.thumb.isEmpty}.count,"thumbnails")
         try identicalInput(updated,root)
         try consecutiveScreens(root)
+        try quickMode(subset,root)
         let observations=try (1...16).map { i in
             let path=subset.appendingPathComponent(String(format:"DSC-%04d.jpg",i))
             let req=VNGenerateImageFeaturePrintRequest();req.revision=VNGenerateImageFeaturePrintRequestRevision2
@@ -120,6 +122,39 @@ import UniformTypeIdentifiers
         print("Single-slot screenshot recognition",found)
         precondition(found==labels.map{$0.1} && lib.visionFailures==0 && lib.shared==0)
     }
+    @MainActor static func quickMode(_ folder:URL,_ root:URL)throws {
+        let fm=FileManager.default
+        let input=root.appendingPathComponent("Quick")
+        try fm.createDirectory(at:input,withIntermediateDirectories:true)
+        let raw=try Data(contentsOf:folder.appendingPathComponent("DSC-0001.jpg"))
+        var a=raw,b=raw
+        a.insert(contentsOf:[0xff,0xfe,0,3,17],at:2)
+        b.insert(contentsOf:[0xff,0xfe,0,3,18],at:2)
+        try a.write(to:input.appendingPathComponent("a.jpg"))
+        try b.write(to:input.appendingPathComponent("b.jpg"))
+        do {
+            _=try Analyzer(Stopper()){_ in}.load(folder:input,span:.all,network:false,exactOnly:true)
+            throw ScanError("equal size and same pixels are not proof")
+        }catch is NoVerifiedMatches {}
+        for i in 1...8 {try a.write(to:input.appendingPathComponent("copy-\(i).jpg"))}
+        let cache=root.appendingPathComponent("QuickCache")
+        var proof:Phase?
+        let runner=Analyzer(Stopper(),cacheRoot:cache,workers:5){p in
+            if p.step==2 && p.live?.photo != nil && proof==nil {proof=p}
+        }
+        let lib=try runner.load(folder:input,span:.all,network:false,exactOnly:true)
+        precondition(lib.exactScope==10 && lib.groups.count==1 && lib.groups[0].exact)
+        precondition(lib.items.count==9 && lib.shared==8 && lib.items.allSatisfy{$0.input.name != "b.jpg"})
+        if let proof {try dashboard(proof,root,prefix:"exact")}
+        let full=try Analyzer(Stopper(),cacheRoot:cache){_ in}.load(folder:input,span:.all,network:false)
+        precondition(full.exactScope==nil && full.items.count==10 && full.reused==9 && full.groups.allSatisfy{!$0.exact})
+        let stop=Stopper()
+        do {
+            _=try Analyzer(stop){p in if p.step==2 {stop.stop()}}.load(folder:input,span:.all,network:false,exactOnly:true)
+            throw ScanError("quick cancel")
+        }catch is CancellationError {}
+        print("PASS quick mode excludes same pixels with different bytes, protects full cache and cancels")
+    }
     static func scaleTest() throws {
         let stop=Stopper()
         let log=ScanProgress("Test",cache:false,stop:stop,report:{_ in})
@@ -146,7 +181,7 @@ import UniformTypeIdentifiers
         print("97000 synthetic precomputed feature vectors, matching and advice only",stop.clock-t,"s",matches.count,"pairs")
         precondition(matches.count==96 && lib.suggested.count==96)
     }
-    @MainActor static func dashboard(_ p:Phase,_ root:URL)throws {
+    @MainActor static func dashboard(_ p:Phase,_ root:URL,prefix:String="scan")throws {
         _=NSApplication.shared
         let icon=URL(fileURLWithPath:#filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Resources/Orbit.icns")
         if let img=NSImage(contentsOf:icon) {NSApp.applicationIconImage=img}
@@ -158,7 +193,7 @@ import UniformTypeIdentifiers
             let renderer=ImageRenderer(content:view)
             renderer.scale=1
             guard let cg=renderer.cgImage else{throw ScanError("No preview")}
-            let url=root.appendingPathComponent("scan-\(i).png")
+            let url=root.appendingPathComponent("\(prefix)-\(i).png")
             let d=CGImageDestinationCreateWithURL(url as CFURL,UTType.png.identifier as CFString,1,nil)!
             CGImageDestinationAddImage(d,cg,nil);precondition(CGImageDestinationFinalize(d))
         }

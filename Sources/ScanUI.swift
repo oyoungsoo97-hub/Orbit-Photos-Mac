@@ -69,15 +69,16 @@ struct ScanDashboard:View {
     var eta:String {
         if m.paused{return "일시 정지"}
         if m.stopping{return "중단 중"}
+        if p.total>0 && p.n>=p.total {return "완료"}
         if p.total==0 || p.rate<=0 || p.n<6 {return "계산 중"}
-        return p.n==p.total ? "완료":durationLabel(Double(p.total-p.n)/p.rate)
+        return durationLabel(Double(p.total-p.n)/p.rate)
     }
     var body:some View{
         VStack(spacing:18){
             HStack(spacing:12){
                 Image(nsImage:NSApp.applicationIconImage).resizable().frame(width:44,height:44)
                 VStack(alignment:.leading,spacing:4){
-                    Text("사진 분석").font(.system(size:22,weight:.bold))
+                    Text(p.exactScope==nil ? "사진 분석":"동일 사진 빠른 검사").font(.system(size:22,weight:.bold))
                     Text(p.source.isEmpty ? "불러오는 중":p.source).foregroundStyle(subdued).lineLimit(1)
                 }
                 Spacer()
@@ -136,6 +137,16 @@ struct ScanDashboard:View {
                     }
                 }.padding(18).surface(18,pane)
                 VStack(alignment:.leading,spacing:14){
+                    if let total=p.exactScope,p.step<3 {
+                        Text("검사 범위").font(.headline)
+                        Text("\(total.formatted())장").font(.system(size:28,weight:.bold,design:.rounded)).foregroundStyle(ice)
+                        Divider()
+                        ForEach(["후보 선별","파일 내용 대조","일치한 사진 분류"].indices,id:\.self){i in
+                            Tag(["후보 선별","파일 내용 대조","일치한 사진 분류"][i],i+1<p.step ? "checkmark.circle.fill":"\(i+1).circle")
+                                .foregroundStyle(i+1==p.step ? ice:subdued)
+                        }
+                        Text("원본의 정지 이미지 데이터가 같은 사진만 모읍니다. 유사한 장면은 전체 분석에서 확인할 수 있어요.").foregroundStyle(subdued).font(.callout).fixedSize(horizontal:false,vertical:true)
+                    }else{
                     HStack{
                         Text("분류 현황").font(.headline)
                         Spacer()
@@ -155,11 +166,12 @@ struct ScanDashboard:View {
                         HStack{Text("반복 인식 생략");Spacer();Text("\(p.shared.formatted())장").foregroundStyle(mintGlow)}
                             .help("입력 이미지가 일치해서 인식을 한 번 더 하지 않은 수입니다. 동일 파일 여부는 별도로 확인해요.")
                     }
+                    }
                     HStack{Text("건너뜀");Spacer();Text("\(p.skipped.formatted())장")}
-                    if p.step>1 {HStack{Text("비슷한 장면");Spacer();Text("\(p.matched.formatted())묶음")}}
+                    if p.step>1 && p.exactScope==nil {HStack{Text("비슷한 장면");Spacer();Text("\(p.matched.formatted())묶음")}}
                     Spacer(minLength:0)
                     if !hide && !p.active.isEmpty && !m.paused {
-                        if p.step==1 {
+                        if p.step==1 || p.exactScope != nil && p.step==3 {
                             Text("인식 중 \(p.processing)장   ·   준비 중 \(max(0,p.active.count-p.processing))장").font(.caption.bold()).foregroundStyle(ice)
                         } else {
                             Text("처리 중  ·  \(p.active.count)장").font(.caption.bold()).foregroundStyle(ice)
@@ -188,7 +200,7 @@ struct ScanDashboard:View {
                     }.frame(height:7).accessibilityElement().accessibilityLabel("진행률").accessibilityValue(Text(p.progress,format:.percent))
                 } else {ProgressView().progressViewStyle(.linear).tint(ice)}
                 HStack{
-                    Text(m.paused ? "현재 사진 처리가 끝나면 대기합니다.": (p.cacheEnabled ? "중단해도 완료한 분석은 이 Mac에서 재사용합니다.":"분석 기록을 저장하지 않아요."))
+                    Text(m.paused ? "현재 사진 처리가 끝나면 대기합니다.":p.exactScope != nil ? "파일 대조는 다시 시작할 때 새로 진행합니다.": (p.cacheEnabled ? "중단해도 완료한 분석은 이 Mac에서 재사용합니다.":"분석 기록을 저장하지 않아요."))
                     Spacer()
                     if p.total>0 {
                         if p.rate>0 && !m.paused {Text(String(format:"%.1f장/초",p.rate));Text("·")}

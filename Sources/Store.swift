@@ -105,6 +105,7 @@ final class Store:ObservableObject {
     @Published var albums=[PHAssetCollection]()
     @Published var span:Span = .all
     @Published var cloud=false
+    @Published var exactOnly=false
     @Published var sourceID=""
     @Published var plan:Plan = .kinds
     @Published var search=""
@@ -179,7 +180,11 @@ final class Store:ObservableObject {
         panel.canChooseDirectories=true;panel.canChooseFiles=false;panel.allowsMultipleSelection=false
         panel.message="하위 폴더의 사진도 함께 분석합니다. 원본은 그대로 유지됩니다."
         panel.prompt="분석 시작"
-        if panel.runModal() == .OK,let url=panel.url {scan(url)}
+        let quick=NSButton(checkboxWithTitle:"동일 사진만 빠르게 찾기  ·  전체 분류와 유사 사진 비교 생략",target:nil,action:nil)
+        quick.sizeToFit()
+        panel.accessoryView=quick
+        panel.isAccessoryViewDisclosed=true
+        if panel.runModal() == .OK,let url=panel.url {scan(url,duplicates:quick.state == .on)}
     }
     func photos(){
         stopReplay()
@@ -193,11 +198,11 @@ final class Store:ObservableObject {
                 var list=[PHAssetCollection]()
                 PHAssetCollection.fetchAssetCollections(with:.album,subtype:.any,options:nil).enumerateObjects{a,_,_ in list.append(a)}
                 self.albums=list.sorted{($0.localizedTitle ?? "")<($1.localizedTitle ?? "")}
-                self.sourceID="";self.dialog = .source
+                self.sourceID="";self.exactOnly=false;self.dialog = .source
             }
         }
     }
-    func scan(_ folder:URL?=nil){
+    func scan(_ folder:URL?=nil,duplicates:Bool=false){
         dialog=nil
         paused=false;stopping=false;scanNote=""
         let job=Stopper();stop=job
@@ -209,7 +214,7 @@ final class Store:ObservableObject {
             DispatchQueue.main.async{if self.stop===job && !job.cancelled {self.phase=p}}
         }
         DispatchQueue.global(qos:.userInitiated).async {
-            let result=Result {try engine.load(folder:folder,span:range,network:network,album:album)}
+            let result=Result {try engine.load(folder:folder,span:range,network:network,album:album,exactOnly:duplicates)}
             DispatchQueue.main.async {
                 guard self.stop===job else{return}
                 self.phase=nil;self.stop=nil;self.paused=false;self.stopping=false
@@ -217,11 +222,14 @@ final class Store:ObservableObject {
                 switch result {
                 case .success(let data):
                     self.reset(data)
+                    if data.exactScope != nil {self.go(.review)}
                     if data.skipped>0 || data.visionFailures>0 || (useCache && !data.usedCache) {
                         let scanIssues=(data.skipped>0 || data.visionFailures>0) ? "건너뛴 파일 또는 폴더 \(data.skipped)개 · 일부 인식 실패 \(data.visionFailures)장\n로컬에 없는 iCloud 사진, 손상된 파일 또는 접근할 수 없는 폴더를 확인해 주세요.":""
                         let issue=useCache && !data.usedCache ? "\n기기에 분석 기록을 저장하지 못했습니다.":""
                         self.notice=Notice(head:"\(data.items.count)장 분석 완료",text:scanIssues+issue)
                     }
+                case .failure(let e as NoVerifiedMatches):
+                    self.notice=Notice(head:"동일 사진 검사 완료",text:e.localizedDescription+" 현재 화면은 이전 결과입니다.")
                 case .failure(let e): self.notice=Notice(head:"분석을 완료하지 못했어요",text:e.localizedDescription)
                 }
             }

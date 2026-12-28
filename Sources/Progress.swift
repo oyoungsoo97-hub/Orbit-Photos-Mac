@@ -39,6 +39,21 @@ final class ScanProgress {
         state=Phase(title:"사진 목록 준비",cacheEnabled:cache,source:label)
     }
     var snapshot:Phase {lock.lock();defer{lock.unlock()};return state}
+    func setExactScope(_ n:Int) {
+        lock.lock();state.exactScope=n;lock.unlock()
+    }
+    func checked(_ s:Shot,photo:CGImage?,sampled:Bool,failed:Bool,detail:String){
+        lock.lock();defer{lock.unlock()}
+        state.n+=1
+        if failed {state.skipped+=1}
+        if sampled,sampleID==s.id {
+            let sample=Sample(s,photo:photo,action:state.step==1 ? "후보 선별":"파일 내용 확인",explain:detail,detail:"같은 정지 이미지 데이터가 확인된 사진만 결과에 표시합니다.",ready:false)
+            state.live=sample;state.recent.insert(sample,at:0)
+            if state.recent.count>6 {state.recent.removeLast()}
+            sampleID=nil;sampleImage=nil
+        }
+        emit(force:sampled)
+    }
     func start(_ step:Int,_ title:String,_ total:Int,lanes:Int=1){
         lock.lock();defer{lock.unlock()}
         state.step=step;state.title=title;state.n=0;state.total=total;state.rate=0;state.workers=lanes

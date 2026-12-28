@@ -19,7 +19,7 @@ struct Gallery:View {
                     HStack{
                         Text("정리 후보 \(m.marks.count)장  ·  \(m.summary)").font(.headline).foregroundStyle(ice)
                         Spacer()
-                        Toggle("동일 파일만",isOn:$exactOnly).toggleStyle(.checkbox)
+                        if data.exactScope==nil {Toggle("동일 파일만",isOn:$exactOnly).toggleStyle(.checkbox)}
                         Button("추천 복원"){m.marks=data.suggested}.disabled(data.groups.isEmpty)
                         Button("모두 해제"){m.marks=[]}.disabled(m.marks.isEmpty)
                     }
@@ -161,7 +161,7 @@ struct Guide:View {
             piece("3  삭제 추천은 검토용","동일한 정지 이미지와 비슷한 컷은 보관 추천과 나란히 표시합니다. 화질이 낮거나 90일이 지난 캡처는 별도 검토합니다. Live Photo의 동영상은 비교하지 않아요. 앱에서 원본을 지우지 않습니다.")
             piece("4  결과 저장","앨범에 추가하거나 폴더에 복사해도 저장 공간이 비워지지는 않아요. 직접 바꾼 분류와 후보 선택은 종료 전에 저장하세요.")
             CacheSettings()
-            HStack{Text("Orbit 1.2   ·   지도 데이터 Natural Earth").font(.caption).foregroundStyle(subdued);Spacer();Button("확인"){dismiss()}.keyboardShortcut(.defaultAction)}
+            HStack{Text("Orbit 1.3   ·   지도 데이터 Natural Earth").font(.caption).foregroundStyle(subdued);Spacer();Button("확인"){dismiss()}.keyboardShortcut(.defaultAction)}
         }.padding(30).frame(width:510).background(pane)
     }
     func piece(_ title:String,_ txt:String)->some View {
@@ -180,10 +180,17 @@ struct SourcePicker:View {
             Picker("기간",selection:$m.span){
                 ForEach(Span.allCases,id:\.self){p in Text(p.rawValue).tag(p)}
             }.pickerStyle(.segmented)
+            Picker("분석 방식",selection:$m.exactOnly){
+                Text("전체 분석").tag(false)
+                Text("동일 사진만 빠르게").tag(true)
+            }.pickerStyle(.segmented)
+            if m.exactOnly {
+                Text("축소판으로 후보를 좁히고 정지 이미지 데이터가 같은 사진만 표시합니다. 축소판이 다르면 중복을 놓칠 수 있어요. 유사 사진과 전체 분류는 생략합니다.").font(.callout).foregroundStyle(ice).fixedSize(horizontal:false,vertical:true)
+            }
             Toggle("필요한 사진을 iCloud에서 다운로드",isOn:$m.cloud)
             CacheSettings()
             Text("끄면 이 Mac에서 읽을 수 없는 사진은 건너뜁니다. 사진 수가 많으면 시간이 걸릴 수 있어요. 사진을 분석하는 동안 앨범과 원본은 변경되지 않습니다.").font(.callout).foregroundStyle(subdued).lineSpacing(3).fixedSize(horizontal:false,vertical:true)
-            HStack{Spacer();Button("취소"){m.dialog=nil}.keyboardShortcut(.cancelAction);Button("분석 시작"){m.scan()}.buttonStyle(Push(strong:true))}
+            HStack{Spacer();Button("취소"){m.dialog=nil}.keyboardShortcut(.cancelAction);Button(m.exactOnly ? "동일 사진 찾기":"분석 시작"){m.scan(duplicates:m.exactOnly)}.buttonStyle(Push(strong:true))}
         }.padding(28).frame(width:455).background(pane)
     }
 }
