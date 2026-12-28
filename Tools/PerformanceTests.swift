@@ -10,6 +10,14 @@ import UniformTypeIdentifiers
         let dir=URL(fileURLWithPath:options[1],isDirectory:true)
         let root=URL(fileURLWithPath:options[2],isDirectory:true)
         let fm=FileManager.default
+        let gb:UInt64=1_073_741_824
+        precondition(ScanPipeline.workerCount(cores:8,ram:8*gb)==5)
+        precondition(ScanPipeline.budget(5,thermal:.nominal,memory:.normal)==5)
+        precondition(ScanPipeline.budget(5,thermal:.serious,memory:.normal)==2)
+        precondition(ScanPipeline.budget(5,thermal:.nominal,memory:.warning)==2)
+        precondition(ScanPipeline.budget(5,thermal:.critical,memory:.normal)==1)
+        precondition(ScanPipeline.budget(5,thermal:.nominal,memory:.critical)==1)
+        print("PASS 8 GB worker budget and pressure limits")
         guard !fm.fileExists(atPath:root.path) else{throw ScanError("Pass a fresh output directory")}
         try fm.createDirectory(at:root,withIntermediateDirectories:true)
         let cache=root.appendingPathComponent("Cache",isDirectory:true)
@@ -47,6 +55,8 @@ import UniformTypeIdentifiers
         print("comparison",next.reused,before.keys.filter{before[$0] != after[$0]})
         precondition(next.reused==239 && before==after)
         print("PASS edited item rescanned, 239 hits; kept",next.items.filter{!$0.thumb.isEmpty}.count,"thumbnails")
+        try identicalInput(updated,root)
+        try consecutiveScreens(root)
         let observations=try (1...16).map { i in
             let path=subset.appendingPathComponent(String(format:"DSC-%04d.jpg",i))
             let req=VNGenerateImageFeaturePrintRequest();req.revision=VNGenerateImageFeaturePrintRequestRevision2
@@ -64,6 +74,51 @@ import UniformTypeIdentifiers
         try scaleTest()
         guard let snap else{throw ScanError("No visible preview")}
         try dashboard(snap,root)
+    }
+    // Same decoded pixels, different files. The memo can share only inference.
+    static func identicalInput(_ url:URL,_ root:URL)throws {
+        let dir=root.appendingPathComponent("SamePixels")
+        try FileManager.default.createDirectory(at:dir,withIntermediateDirectories:true)
+        let raw=try Data(contentsOf:url)
+        let img=Input(url:url,name:"fixture").image(512)!
+        let imageKey=RecognitionMemo.Key(img,screenshot:false)
+        precondition(imageKey != nil && imageKey != RecognitionMemo.Key(img,screenshot:true))
+        for i in 0..<18 {
+            var bytes=raw
+            // Same-size JPEG COM segments with independent payloads
+            bytes.insert(contentsOf:[0xff,0xfe,0,3,UInt8(i)],at:2)
+            try bytes.write(to:dir.appendingPathComponent("pic-\(i).jpg"))
+        }
+        let result=try Analyzer(Stopper(),workers:1){_ in}.load(folder:dir,span:.all,network:false)
+        precondition(result.items.count==18 && result.shared>=15 && result.reused==0 && result.visionFailures==0)
+        precondition(result.groups.count==1 && !result.groups[0].exact)
+        precondition(result.proposals.allSatisfy{$0.reason != .equal})
+        print("PASS",result.shared,"avoided requests, same pixels never proven identical without byte comparison")
+    }
+    // Alternate text and blank content on one Vision slot. A previous OCR
+    // result must never leak into a later screenshot.
+    @MainActor static func consecutiveScreens(_ root:URL)throws {
+        let folder=root.appendingPathComponent("Screens")
+        try FileManager.default.createDirectory(at:folder,withIntermediateDirectories:true)
+        let labels=[("BOOKING FLIGHT","예약·티켓"),("RECEIPT TOTAL","영수증·결제"),("","기타 캡처"),("MEETING","업무"),("CART","쇼핑")]
+        for (i,pair) in labels.enumerated(){
+            let ctx=CGContext(data:nil,width:900,height:520,bitsPerComponent:8,bytesPerRow:3600,space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGImageAlphaInfo.noneSkipLast.rawValue)!
+            ctx.setFillColor(gray:1,alpha:1)
+            ctx.fill(CGRect(x:0,y:0,width:900,height:520))
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current=NSGraphicsContext(cgContext:ctx,flipped:false)
+            let line=NSAttributedString(string:pair.0,attributes:[.font:NSFont.systemFont(ofSize:68,weight:.medium),.foregroundColor:NSColor.black])
+            line.draw(at:NSPoint(x:42,y:215))
+            NSGraphicsContext.restoreGraphicsState()
+            let url=folder.appendingPathComponent("Screenshot-\(i).png")
+            let dst=CGImageDestinationCreateWithURL(url as CFURL,UTType.png.identifier as CFString,1,nil)!
+            CGImageDestinationAddImage(dst,ctx.makeImage()!,nil)
+            precondition(CGImageDestinationFinalize(dst))
+        }
+        let lib=try Analyzer(Stopper(),workers:1){_ in}.load(folder:folder,span:.all,network:false)
+        let found=lib.items.sorted{$0.input.name<$1.input.name}.map{$0.sub}
+        print("Single-slot screenshot recognition",found)
+        precondition(found==labels.map{$0.1} && lib.visionFailures==0 && lib.shared==0)
     }
     static func scaleTest() throws {
         let stop=Stopper()

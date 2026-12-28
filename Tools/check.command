@@ -10,7 +10,7 @@ if [ -d /Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk ]; then
 fi
 echo "Test files in $run"
 opts=(-sdk "$sdk" -module-cache-path "${ORBIT_MODULE_CACHE:-$PWD/Build/ModuleCache}" -swift-version 5 -target "$(uname -m)-apple-macos14.0" -O -whole-module-optimization)
-engine=(Sources/{Analysis,Model,Advice,AnalysisCache,Progress}.swift)
+engine=(Sources/{Analysis,Model,Advice,AnalysisCache,Progress,ScanPipeline}.swift)
 swiftc "${opts[@]}" "${engine[@]}" Sources/Store.swift Tools/Tests.swift -o "$run/tests"
 swiftc "${opts[@]}" "${engine[@]}" Tools/Benchmark.swift -o "$run/bench"
 swiftc "${opts[@]}" -D ORBIT_TEST Sources/*.swift Tools/PerformanceTests.swift -o "$run/validate"

@@ -17,8 +17,7 @@ final class Analyzer {
     init(_ stop:Stopper,cacheRoot:URL?=nil,workers:Int?=nil,_ report:@escaping (Phase)->Void) {
         self.stop=stop;self.report=report;self.cacheRoot=cacheRoot
         let hw=ProcessInfo.processInfo
-        let cap=hw.physicalMemory<12*1024*1024*1024 ? 3:(hw.physicalMemory<24*1024*1024*1024 ? 6:10)
-        lanes=max(1,min(16,workers ?? min(cap,max(2,hw.activeProcessorCount-3))))
+        lanes=max(1,min(16,workers ?? ScanPipeline.workerCount(cores:hw.activeProcessorCount,ram:hw.physicalMemory)))
     }
     func check() throws {if !stop.proceed() {throw CancellationError()}}
     private func reserve(_ kind:Kind)->Bool{
@@ -89,12 +88,13 @@ final class Analyzer {
         let preheater:PhotoWindow?
         if !network,let manager,let assets {preheater=PhotoWindow(manager,assets:assets,width:jobs*5)}
         else {preheater=nil}
-        defer {manager?.stopCachingImagesForAllAssets()}
         log.start(1,"사진 분류와 화질 분석",count,lanes:jobs)
-        lib.items=WorkList<Shot>(count).run(jobs,stop:stop){lane,i in
+        let memo=RecognitionMemo()
+        let pipeline=ScanPipeline(jobs,photos:folder==nil)
+        lib.items=WorkList<Shot>(count).run(pipeline.readers,stop:stop){_,i in
             var input=source(i)
             let file=self.fileInfo(&input)
-            if input.url != nil && file==nil {log.classified(lane,nil);return nil}
+            if input.url != nil && file==nil {log.classified(i,nil);return nil}
             let s=Shot(input)
             if let cache {
                 s.key=AnalysisCache.key(input)
@@ -106,7 +106,7 @@ final class Analyzer {
                         if let pic,globe {s.thumb=thumbData(pic)}
                         if preview {log.inspecting(s,pic,"기록 확인","사진이 변경되지 않아 이전 분류를 사용합니다.")}
                     }
-                    log.classified(lane,s,reused:true)
+                    log.classified(i,s,reused:true)
                     return s
                 }
             }
@@ -114,25 +114,43 @@ final class Analyzer {
             if let a=input.asset {
                 if let name=PHAssetResource.assetResources(for:a).first(where:{$0.type == .photo})?.originalFilename{s.input.name=name}
             }
-            log.foreground(lane,s.input.name)
+            log.foreground(i,s.input.name)
             let side=input.screenshot ? 1000:512
             let pic=file.map{readSmall($0,side)} ?? input.image(side,manager:manager ?? PHImageManager.default())
-            guard let image=pic else {log.classified(lane,nil);return nil}
-            if log.claim(s) {
-                let action=input.screenshot ? "스크린샷 문자 인식":"장면과 얼굴 분석"
-                log.inspecting(s,scaled(image,480),action,input.screenshot ? "기기 안에서 한글과 영문을 읽고 용도를 구분합니다.":"피사체와 얼굴을 찾고 밝기 분포와 윤곽을 측정합니다.")
-            }
+            guard let image=pic else {log.classified(i,nil);return nil}
             self.measure(s,image)
-            do {try self.recognize(s,image)} catch {s.incomplete=true}
-            if s.fingerprint.isEmpty || !s.measured {s.incomplete=true}
-            if self.reserve(s.kind) {s.thumb=thumbData(image)}
-            if !s.incomplete {cache?.save(s)}
-            log.classified(lane,s,failed:s.incomplete)
+            let key=RecognitionMemo.Key(image,screenshot:s.input.screenshot)
+            if let key,s.measured,memo.restore(key,into:s) {
+                if log.claim(s){log.inspecting(s,scaled(image,480),"분석 결과 공유","이전 사진과 분석용 이미지가 일치합니다. 원본은 따로 비교합니다.")}
+                if self.reserve(s.kind) {s.thumb=thumbData(image)}
+                cache?.save(s)
+                log.classified(i,s,shared:true)
+                return s
+            }
+            pipeline.submit(self.stop){budget,slot in
+                log.processing(i,budget)
+                if log.claim(s) {
+                    let action=s.input.screenshot ? "스크린샷 문자 인식":"장면과 얼굴 분석"
+                    log.inspecting(s,scaled(image,480),action,s.input.screenshot ? "기기 안에서 한글과 영문을 읽고 용도를 구분합니다.":"피사체와 얼굴을 찾고 밝기 분포와 윤곽을 측정합니다.")
+                }
+                do {try self.recognize(s,image,slot)} catch {s.incomplete=true}
+                if s.fingerprint.isEmpty || !s.measured {s.incomplete=true}
+                if self.reserve(s.kind) {s.thumb=thumbData(image)}
+                if !s.incomplete {
+                    if let key {memo.save(key,from:s)}
+                    cache?.save(s)
+                }
+                log.classified(i,s,failed:s.incomplete)
+                return !s.incomplete
+            }
             return s
         }
+        manager?.stopCachingImagesForAllAssets()
+        pipeline.drain()
+        memo.clear()
         try check()
         cache?.flush()
-        lib.visionFailures=log.failures;lib.skipped=unreadable+log.snapshot.skipped;lib.reused=log.snapshot.reused
+        lib.visionFailures=log.failures;lib.skipped=unreadable+log.snapshot.skipped;lib.reused=log.snapshot.reused;lib.shared=log.snapshot.shared
         guard !lib.items.isEmpty else {throw ScanError("사진을 불러오지 못했어요. 파일 권한을 확인하거나 iCloud 사진 다운로드를 허용해 주세요.")}
         lib.items.sort{($0.input.date ?? .distantPast) > ($1.input.date ?? .distantPast)}
         lib.groups=try groups(lib.items,log,cache)
@@ -144,18 +162,11 @@ final class Analyzer {
         try check();lib.elapsed=stop.clock-began
         return lib
     }
-    private func recognize(_ item:Shot,_ im:CGImage) throws {
+    private func recognize(_ item:Shot,_ im:CGImage,_ slot:VisionSlot) throws {
         let handler=VNImageRequestHandler(cgImage:im,options:[:])
-        let printJob=VNGenerateImageFeaturePrintRequest()
-        printJob.revision=VNGenerateImageFeaturePrintRequestRevision2
-        let identify=VNClassifyImageRequest()
-        let faces=VNDetectFaceRectanglesRequest()
+        let printJob=slot.feature,identify=slot.identify,faces=slot.faces
         if item.input.screenshot {
-            let text=VNRecognizeTextRequest()
-            text.recognitionLevel = .accurate
-            text.recognitionLanguages=["ko-KR","en-US"]
-            text.usesLanguageCorrection=false
-            text.minimumTextHeight=0.018
+            let text=slot.text
             try handler.perform([printJob,text])
             let body=(text.results ?? []).compactMap{$0.topCandidates(1).first?.string}.joined(separator:" ").lowercased()
             let rules=[("예약·티켓",["예약","탑승","항공","티켓","booking","flight","체크인","승차권"]),("영수증·결제",["거래","영수증","승인","결제","합계","송금","receipt","total"]),("쇼핑",["배송","구매","할인","쇼핑","쿠폰","cart","주문"]),("대화",["채팅","메시지","카카오톡","답장","보낸","읽음"]),("업무",["회의","프로젝트","일정","자료","meeting","메일"])]
@@ -296,20 +307,24 @@ final class Analyzer {
         }
         for a in piles {a[0].fingerprint=[];a[0].tones=[]}
         let targets=piles.filter{$0.count>1}
-        let candidatesForHash=targets.flatMap{$0}
+        // Different byte lengths already disprove whole-group equality. Never
+        // discard a group with an unknown size (e.g. a Photos asset).
+        let candidatesForHash=targets.filter { group in
+            let bytes=group[0].input.size
+            return bytes<=0 || group.contains{$0.input.size<=0} || group.allSatisfy{$0.input.size==bytes}
+        }.flatMap{$0}.filter{$0.digest==nil}
         if !candidatesForHash.isEmpty {
             let jobs=min(3,lanes,candidatesForHash.count)
             log.start(3,"동일 파일과 용량 확인",candidatesForHash.count,lanes:jobs)
             _=WorkList<Bool>(candidatesForHash.count).run(jobs,stop:stop){lane,i in
                 let s=candidatesForHash[i]
-                let reused=s.digest != nil
                 log.foreground(lane,s.input.name)
                 if log.claim(s) {
                     let preview=s.preview ?? s.input.image(380)
                     log.inspecting(s,preview,"파일 내용 대조","후보 사진의 데이터와 용량을 확인합니다.")
                 }
-                if !reused {self.hashAndSize(s);cache?.saveDigest(s)}
-                log.hashed(lane,s,reused)
+                self.hashAndSize(s);cache?.saveDigest(s)
+                log.hashed(lane,s)
                 return true
             }
         }
@@ -317,7 +332,7 @@ final class Analyzer {
         var exact=[Match](),similar=[Match]()
         for var pile in targets{
             pile.sort{$0.weight > $1.weight}
-            let same = pile[0].digest != nil && pile.allSatisfy{$0.digest==pile[0].digest}
+            let same = pile[0].digest != nil && pile.allSatisfy{$0.input.size==pile[0].input.size && $0.digest==pile[0].digest}
             let result=Match(shots:pile,exact:same)
             if same {exact.append(result)} else {similar.append(result)}
         }
@@ -345,8 +360,7 @@ private final class PhotoWindow {
         for asset in assets.objects(at:IndexSet(integersIn:start..<min(count,start+width))) {
             if asset.mediaSubtypes.contains(.photoScreenshot){screens.append(asset)}else{pictures.append(asset)}
         }
-        let o=PHImageRequestOptions()
-        o.isNetworkAccessAllowed=false;o.deliveryMode = .highQualityFormat;o.resizeMode = .fast
+        let o=Input.options(false)
         func apply(_ sets:([PHAsset],[PHAsset]),start:Bool) {
             for (assets,n) in [(sets.0,512),(sets.1,1000)] where !assets.isEmpty {
                 let size=CGSize(width:n,height:n)

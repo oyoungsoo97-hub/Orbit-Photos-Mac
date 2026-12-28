@@ -161,7 +161,7 @@ struct Guide:View {
             piece("3  삭제 추천은 검토용","동일한 정지 이미지와 비슷한 컷은 보관 추천과 나란히 표시합니다. 화질이 낮거나 90일이 지난 캡처는 별도 검토합니다. Live Photo의 동영상은 비교하지 않아요. 앱에서 원본을 지우지 않습니다.")
             piece("4  결과 저장","앨범에 추가하거나 폴더에 복사해도 저장 공간이 비워지지는 않아요. 직접 바꾼 분류와 후보 선택은 종료 전에 저장하세요.")
             CacheSettings()
-            HStack{Text("Orbit 1.1   ·   지도 데이터 Natural Earth").font(.caption).foregroundStyle(subdued);Spacer();Button("확인"){dismiss()}.keyboardShortcut(.defaultAction)}
+            HStack{Text("Orbit 1.2   ·   지도 데이터 Natural Earth").font(.caption).foregroundStyle(subdued);Spacer();Button("확인"){dismiss()}.keyboardShortcut(.defaultAction)}
         }.padding(30).frame(width:510).background(pane)
     }
     func piece(_ title:String,_ txt:String)->some View {

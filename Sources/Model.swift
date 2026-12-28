@@ -48,11 +48,7 @@ struct Input {
         }
         guard let asset else {return nil}
         var value:CGImage?
-        let o=PHImageRequestOptions()
-        o.isNetworkAccessAllowed=network
-        o.isSynchronous=true
-        o.deliveryMode = .highQualityFormat
-        o.resizeMode = .fast
+        let o=Self.options(network)
         manager.requestImage(for:asset,targetSize:CGSize(width:maxSide,height:maxSide),contentMode:.aspectFit,options:o) { pic,info in
             guard info?[PHImageErrorKey] == nil,info?[PHImageCancelledKey] as? Bool != true,
                   info?[PHImageResultIsDegradedKey] as? Bool != true else{return}
@@ -121,7 +117,7 @@ struct Library {
     var proposals=[Advice]()
     var skipped=0
     var visionFailures=0
-    var reused=0
+    var reused=0,shared=0
     var elapsed:Double=0
     var usedCache=false
     var root:URL?
@@ -190,9 +186,10 @@ struct Phase {
     var tiles:[Data]=[]
     var step=0
     var rate:Double=0
-    var reused=0,skipped=0,workers=1,matched=0
+    var reused=0,shared=0,skipped=0,workers=1,matched=0
     var counts=[Kind:Int]()
     var active=[String]()
+    var processing=0
     var recent=[Sample]()
     var live:Sample?
     var cacheEnabled=false

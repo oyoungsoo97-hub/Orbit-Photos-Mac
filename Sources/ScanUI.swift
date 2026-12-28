@@ -150,12 +150,20 @@ struct ScanDashboard:View {
                         }
                     }
                     Divider()
-                    HStack{Text("재사용");Spacer();Text("\(p.reused.formatted())장").foregroundStyle(mintGlow)}
+                    HStack{Text("기록 재사용");Spacer();Text("\(p.reused.formatted())장").foregroundStyle(mintGlow)}
+                    if p.shared>0 {
+                        HStack{Text("반복 인식 생략");Spacer();Text("\(p.shared.formatted())장").foregroundStyle(mintGlow)}
+                            .help("입력 이미지가 일치해서 인식을 한 번 더 하지 않은 수입니다. 동일 파일 여부는 별도로 확인해요.")
+                    }
                     HStack{Text("건너뜀");Spacer();Text("\(p.skipped.formatted())장")}
                     if p.step>1 {HStack{Text("비슷한 장면");Spacer();Text("\(p.matched.formatted())묶음")}}
                     Spacer(minLength:0)
                     if !hide && !p.active.isEmpty && !m.paused {
-                        Text("처리 중  ·  \(p.active.count)장").font(.caption.bold()).foregroundStyle(ice)
+                        if p.step==1 {
+                            Text("인식 중 \(p.processing)장   ·   준비 중 \(max(0,p.active.count-p.processing))장").font(.caption.bold()).foregroundStyle(ice)
+                        } else {
+                            Text("처리 중  ·  \(p.active.count)장").font(.caption.bold()).foregroundStyle(ice)
+                        }
                         Text(p.active.prefix(3).joined(separator:"   ·   ")).lineLimit(2).font(.caption).foregroundStyle(subdued)
                     }
                 }.padding(20).frame(width:270).surface(18,pane)

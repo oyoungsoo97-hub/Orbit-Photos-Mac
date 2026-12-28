@@ -80,6 +80,7 @@ struct Sidebar:View {
                     Text(data.label).lineLimit(1).font(.headline)
                     if data.elapsed>0 {
                         Text("분석 \(durationLabel(data.elapsed)) · 재사용 \(data.reused.formatted())장").foregroundStyle(subdued).font(.caption).lineLimit(2)
+                        if data.shared>0 {Text("반복 인식 생략 \(data.shared.formatted())장").foregroundStyle(ice).font(.caption)}
                     }
                     Button{m.openSave()} label:{Tag(data.origin == .folder ? "분류한 사진 복사":"앨범 만들기","square.and.arrow.up").frame(maxWidth:.infinity)}.buttonStyle(Push(strong:true))
                     Button("체험용 사진으로 돌아가기"){m.reset(.sample())}.buttonStyle(.plain).font(.caption).foregroundStyle(subdued)

@@ -31,13 +31,13 @@ final class AnalysisCache {
             try FileManager.default.removeItem(atPath:path+ext)
         }
     }
+    private static let version="3|\(ProcessInfo.processInfo.operatingSystemVersion.majorVersion)|"
     static func key(_ source:Input)->Data? {
         guard let change=source.changed else{return nil}
         let origin:String
         if let asset=source.asset {origin="asset|"+asset.localIdentifier}
         else if let url=source.url {origin="file|"+url.path}
         else {return nil}
-        let version="3|\(ProcessInfo.processInfo.operatingSystemVersion.majorVersion)|"
         let stamp="|\(change.timeIntervalSince1970.bitPattern)|\(source.size)|\(source.w)x\(source.h)|\(source.screenshot)"
         return Data(SHA256.hash(data:Data((version+origin+stamp).utf8)))
     }

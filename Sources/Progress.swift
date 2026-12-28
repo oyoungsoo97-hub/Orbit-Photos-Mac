@@ -28,6 +28,7 @@ final class ScanProgress {
     private let lock=NSLock()
     private var state:Phase
     private var workers=[Int:String]()
+    private var analyzing=Set<Int>()
     private var stageStart=0.0,lastReport=0.0,lastSample = -10.0
     private var sampleID:UUID?
     private var sampleImage:CGImage?
@@ -42,7 +43,7 @@ final class ScanProgress {
         lock.lock();defer{lock.unlock()}
         state.step=step;state.title=title;state.n=0;state.total=total;state.rate=0;state.workers=lanes
         stageStart=stop.clock;lastRateTime=stageStart;lastRateN=0
-        workers=[:];state.live=nil;sampleID=nil;sampleImage=nil;lastSample = -10
+        workers=[:];analyzing=[];state.live=nil;sampleID=nil;sampleImage=nil;lastSample = -10
         emit(force:true)
     }
     func list(_ n:Int,_ total:Int=0){
@@ -52,6 +53,12 @@ final class ScanProgress {
     func foreground(_ lane:Int,_ name:String) {
         lock.lock();defer{lock.unlock()}
         workers[lane]=name;emit()
+    }
+    func processing(_ index:Int,_ budget:Int){
+        lock.lock();defer{lock.unlock()}
+        state.workers=budget
+        analyzing.insert(index)
+        emit()
     }
     func claim(_ shot:Shot)->Bool {
         lock.lock();defer{lock.unlock()}
@@ -75,16 +82,18 @@ final class ScanProgress {
         if state.recent.count>6 {state.recent.removeLast()}
         sampleID=nil;sampleImage=nil
     }
-    func classified(_ lane:Int,_ s:Shot?,reused:Bool=false,failed:Bool=false) {
+    func classified(_ lane:Int,_ s:Shot?,reused:Bool=false,shared:Bool=false,failed:Bool=false) {
         lock.lock();defer{lock.unlock()}
         workers.removeValue(forKey:lane);state.n+=1
+        analyzing.remove(lane)
         if let shot=s {
             if reused {state.reused+=1}
+            if shared {state.shared+=1}
             if failed {failures+=1}
             state.counts[shot.kind,default:0]+=1
             if sampleID==shot.id {
                 let info=shot.insight.isEmpty ? "뚜렷한 분류 단서가 없어 기타로 분류했어요.":shot.insight
-                let headline=failed ? "일부 인식 실패":(reused ? "이전 분석 재사용":"방금 분석 완료")
+                let headline=failed ? "일부 인식 실패":(reused ? "이전 분석 재사용":(shared ? "같은 입력의 분석 결과 공유":"방금 분석 완료"))
                 finishSample(shot,headline,failed ? "인식하지 못한 항목은 다음 분석 때 다시 시도합니다.":info,shot.protection ?? shot.qualityHints.first ?? shot.captureHint ?? shot.details)
                 emit(force:true);return
             }
@@ -100,12 +109,12 @@ final class ScanProgress {
         }
         emit()
     }
-    func hashed(_ lane:Int,_ shot:Shot,_ reused:Bool){
+    func hashed(_ lane:Int,_ shot:Shot){
         lock.lock();defer{lock.unlock()}
         workers.removeValue(forKey:lane);state.n+=1
         if sampleID==shot.id {
             let text=shot.digest == nil ? "원본을 읽을 수 없어 동일 파일로 확정하지 않아요." : "정지 이미지의 파일 내용을 대조해 동일 사진과 비슷한 컷을 구분합니다."
-            finishSample(shot,reused ? "이전 대조 결과 재사용":"원본 대조",text,shot.input.size>0 ? byteText(shot.input.size):"크기 미상")
+            finishSample(shot,"원본 대조",text,shot.input.size>0 ? byteText(shot.input.size):"크기 미상")
             emit(force:true);return
         }
         emit()
@@ -119,7 +128,8 @@ final class ScanProgress {
             state.rate=state.rate == 0 ? r:0.65*state.rate+0.35*r
             lastRateN=state.n;lastRateTime=t
         }
-        state.active=workers.keys.sorted().compactMap{workers[$0]}
+        state.processing=analyzing.count
+        state.active=(analyzing.sorted()+workers.keys.filter{!analyzing.contains($0)}.sorted()).compactMap{workers[$0]}
         report(state)
     }
 }
