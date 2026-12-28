@@ -78,7 +78,7 @@ struct AdviceImage:View {
         VStack(alignment:.leading,spacing:4){
             Button{m.preview=shot}label:{
                 Color.black.opacity(0.35).frame(width:145,height:112)
-                    .overlay{if let p=shot.preview{Image(decorative:p,scale:1).resizable().scaledToFit()}}
+                    .overlay{LoadedPhoto(shot:shot,crop:false)}
                     .clipShape(RoundedRectangle(cornerRadius:9))
             }.buttonStyle(.plain).help("크게 보기")
             Text(title).font(.caption.bold()).foregroundStyle(accent)

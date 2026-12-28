@@ -5,11 +5,14 @@ struct Gallery:View {
     @State var exactOnly=false
     var body:some View {
         let data=m.library, review=m.page == .review
-        let items=data.items.filter{s in
-            if case .kind(let k)=m.page, s.kind != k {return false}
-            return m.search.isEmpty || [s.input.name,s.dateName,s.kind.name,s.sub].joined(separator:" ").localizedCaseInsensitiveContains(m.search)
+        let scope:[Shot]={
+            if case .kind(let k)=m.page {return data.byKind[k] ?? []}
+            return data.items
+        }()
+        let items=m.search.isEmpty ? scope:scope.filter{s in
+            [s.input.name,s.dateName,s.kind.name,s.sub].joined(separator:" ").localizedCaseInsensitiveContains(m.search)
         }
-        let groups=data.groups.filter{!exactOnly || $0.exact}
+        let groups=exactOnly ? data.groups.filter{$0.exact}:data.groups
         VStack(spacing:16){
             if review {
                 VStack(alignment:.leading,spacing:9) {
@@ -72,13 +75,12 @@ struct Gallery:View {
 struct PhotoCard:View {
     @EnvironmentObject var m:Store
     let shot:Shot,group:Match?
-    @State var pic:NSImage?
     var body:some View{
         let selected=m.marks.contains(shot.id)
         VStack(alignment:.leading,spacing:7){
             Button{m.preview=shot}label:{
                 Color.white.opacity(0.06).aspectRatio(1.15,contentMode:.fit)
-                    .overlay{if let pic{Image(nsImage:pic).resizable().scaledToFill()}}
+                    .overlay{LoadedPhoto(shot:shot,crop:true)}
                     .clipShape(RoundedRectangle(cornerRadius:11))
                     .overlay(alignment:.topLeading){
                         HStack(spacing:5) {
@@ -103,7 +105,7 @@ struct PhotoCard:View {
                     Text(shot.dateName).foregroundStyle(subdued)
                 }.lineLimit(1).font(.system(size:11))
             }
-        }.onAppear{pic=NSImage(data:shot.thumb)}.onDisappear{pic=nil}
+        }
     }
 }
 struct Viewer:View {
@@ -128,6 +130,7 @@ struct Viewer:View {
             HStack{
                 VStack(alignment:.leading,spacing:5){
                     Text(shot.dateName+"   "+shot.pixels+(shot.input.size>0 ? "   "+byteText(shot.input.size):""))
+                    if !shot.insight.isEmpty {Text(shot.insight).foregroundStyle(ice).font(.caption).lineLimit(2)}
                     Text(shot.details).foregroundStyle(subdued).font(.caption)
                     if let hint=shot.protection ?? shot.qualityHints.first ?? shot.captureHint {
                         Text(hint).font(.caption).foregroundStyle(ice).fixedSize(horizontal:false,vertical:true)
@@ -135,7 +138,7 @@ struct Viewer:View {
                     if let url=shot.input.url {
                         Button("Finder에서 보기"){NSWorkspace.shared.activateFileViewerSelecting([url])}.buttonStyle(.link)
                     }
-                    if loaded && image==nil {Text("축소판만 표시하고 있어요.").foregroundStyle(.yellow)}
+                    if loaded && image==nil {Text(shot.thumb.isEmpty ? "사진을 불러올 수 없어요. 원본이나 iCloud 연결을 확인하세요.":"축소판만 표시하고 있어요.").foregroundStyle(.yellow)}
                 }
                 Spacer()
                 Picker("분류",selection:$category){ForEach(Kind.allCases){k in Text(k.name).tag(k)}}.fixedSize()
@@ -156,8 +159,9 @@ struct Guide:View {
             piece("1  사진 가져오기","사진 앱에서 앨범과 기간을 고르거나 Finder의 폴더를 선택하세요. 하위 폴더의 정지 사진도 포함됩니다. 연결하면 현재 체험 또는 분석 결과가 바뀝니다.")
             piece("2  지구본과 행성","지구본은 사진 일부를 반복 배치한 모자이크입니다. 실제 촬영 위치와는 달라요. 행성을 누르면 해당 분류가 열립니다. 사진을 크게 열어 분류를 바꿀 수 있어요.")
             piece("3  삭제 추천은 검토용","동일한 정지 이미지와 비슷한 컷은 보관 추천과 나란히 표시합니다. 화질이 낮거나 90일이 지난 캡처는 별도 검토합니다. Live Photo의 동영상은 비교하지 않아요. 앱에서 원본을 지우지 않습니다.")
-            piece("4  결과 저장","앨범에 추가하거나 폴더에 복사해도 저장 공간이 비워지지는 않아요. 정리 후보 용량은 크기가 확인된 사진의 합계입니다. 분석과 수정 내용은 종료하면 사라지니 결과를 먼저 저장해 주세요.")
-            HStack{Text("Orbit 1.0   ·   지도 데이터 Natural Earth").font(.caption).foregroundStyle(subdued);Spacer();Button("확인"){dismiss()}.keyboardShortcut(.defaultAction)}
+            piece("4  결과 저장","앨범에 추가하거나 폴더에 복사해도 저장 공간이 비워지지는 않아요. 직접 바꾼 분류와 후보 선택은 종료 전에 저장하세요.")
+            CacheSettings()
+            HStack{Text("Orbit 1.1   ·   지도 데이터 Natural Earth").font(.caption).foregroundStyle(subdued);Spacer();Button("확인"){dismiss()}.keyboardShortcut(.defaultAction)}
         }.padding(30).frame(width:510).background(pane)
     }
     func piece(_ title:String,_ txt:String)->some View {
@@ -177,6 +181,7 @@ struct SourcePicker:View {
                 ForEach(Span.allCases,id:\.self){p in Text(p.rawValue).tag(p)}
             }.pickerStyle(.segmented)
             Toggle("필요한 사진을 iCloud에서 다운로드",isOn:$m.cloud)
+            CacheSettings()
             Text("끄면 이 Mac에서 읽을 수 없는 사진은 건너뜁니다. 사진 수가 많으면 시간이 걸릴 수 있어요. 사진을 분석하는 동안 앨범과 원본은 변경되지 않습니다.").font(.callout).foregroundStyle(subdued).lineSpacing(3).fixedSize(horizontal:false,vertical:true)
             HStack{Spacer();Button("취소"){m.dialog=nil}.keyboardShortcut(.cancelAction);Button("분석 시작"){m.scan()}.buttonStyle(Push(strong:true))}
         }.padding(28).frame(width:455).background(pane)

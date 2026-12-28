@@ -110,6 +110,26 @@ final class Store:ObservableObject {
     @Published var search=""
     @Published var waiting=false
     @Published var failedGPU:String?
+    @Published var paused=false
+    @Published var stopping=false
+    @Published var cacheOn = UserDefaults.standard.object(forKey:"reuseAnalysisV11") as? Bool ?? true {
+        didSet {UserDefaults.standard.set(cacheOn,forKey:"reuseAnalysisV11")}
+    }
+    @Published var scanNote=""
+    func clearIndex(){
+        guard !frozen else{return}
+        do {
+            try AnalysisCache.clear()
+            scanNote="저장된 분석 기록을 비웠습니다. 사진은 그대로 유지됩니다."
+        } catch {scanNote="기록을 비울 수 없어요. "+error.localizedDescription}
+    }
+    func pauseScan(){
+        guard let stop,!stopping else{return}
+        paused.toggle();stop.pause(paused)
+    }
+    func cancelScan(){
+        stopping=true;paused=false;stop?.stop()
+    }
     var stop:Stopper?
     init() {
         let demo=Library.sample()
@@ -146,7 +166,7 @@ final class Store:ObservableObject {
         library=data;marks=data.suggested;go(.space);split=false;playing=true;replay+=1;plan = .kinds
     }
     func label(_ shot:Shot,as k:Kind){
-        shot.kind=k;shot.sub="";library.id=UUID();library.assess()
+        shot.kind=k;shot.sub="";shot.insight="직접 선택한 분류입니다.";library.id=UUID();library.reindex();library.assess()
         if shot.protection != nil || !library.proposals.contains(where:{$0.id==shot.id}) && !library.groups.contains(where:{$0.shots.contains(where:{$0.id==shot.id})}) {marks.remove(shot.id)}
     }
     func pick(_ shot:Shot,in group:Match){
@@ -179,22 +199,28 @@ final class Store:ObservableObject {
     }
     func scan(_ folder:URL?=nil){
         dialog=nil
+        paused=false;stopping=false;scanNote=""
         let job=Stopper();stop=job
         phase=Phase(title:"사진 목록을 준비하고 있어요")
         go(.space);split=false;replay+=1;playing=true
         let album=albums.first{$0.localIdentifier==sourceID}, range=span,network=cloud
-        let engine=Analyzer(job){p in DispatchQueue.main.async{if self.stop===job && !job.cancelled {self.phase=p}}}
+        let useCache=cacheOn
+        let engine=Analyzer(job,cacheRoot:useCache ? AnalysisCache.directory:nil){p in
+            DispatchQueue.main.async{if self.stop===job && !job.cancelled {self.phase=p}}
+        }
         DispatchQueue.global(qos:.userInitiated).async {
             let result=Result {try engine.load(folder:folder,span:range,network:network,album:album)}
             DispatchQueue.main.async {
                 guard self.stop===job else{return}
-                self.phase=nil;self.stop=nil
+                self.phase=nil;self.stop=nil;self.paused=false;self.stopping=false
                 if job.cancelled{return}
                 switch result {
                 case .success(let data):
                     self.reset(data)
-                    if data.skipped>0 || data.visionFailures>0 {
-                        self.notice=Notice(head:"\(data.items.count)장 분석 완료",text:"건너뛴 파일 또는 폴더 \(data.skipped)개 · 일부 인식 실패 \(data.visionFailures)장\n로컬에 없는 iCloud 사진, 손상된 파일 또는 접근할 수 없는 폴더를 확인해 주세요.")
+                    if data.skipped>0 || data.visionFailures>0 || (useCache && !data.usedCache) {
+                        let scanIssues=(data.skipped>0 || data.visionFailures>0) ? "건너뛴 파일 또는 폴더 \(data.skipped)개 · 일부 인식 실패 \(data.visionFailures)장\n로컬에 없는 iCloud 사진, 손상된 파일 또는 접근할 수 없는 폴더를 확인해 주세요.":""
+                        let issue=useCache && !data.usedCache ? "\n기기에 분석 기록을 저장하지 못했습니다.":""
+                        self.notice=Notice(head:"\(data.items.count)장 분석 완료",text:scanIssues+issue)
                     }
                 case .failure(let e): self.notice=Notice(head:"분석을 완료하지 못했어요",text:e.localizedDescription)
                 }

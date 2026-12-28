@@ -85,11 +85,15 @@ final class Cosmos:MTKView,MTKViewDelegate {
         var pictures=[Data]();nodes=[]
         let by=data.byKind
         for kind in data.kinds {
-            let group=by[kind] ?? []
+            let group=(by[kind] ?? []).filter{!$0.thumb.isEmpty}
             let count=min(256/max(1,by.count),group.count)
             nodes.append(Node(xy:SIMD4(0,0,0,Float(pictures.count)),tint:SIMD4(kind.rgb,Float(count))))
             for i in 0..<count {pictures.append(group[i*group.count/count].thumb)}
         }
+        for i in nodes.indices where nodes[i].tint.w==0 {
+            nodes[i].xy.w=0;nodes[i].tint.w=1
+        }
+        if pictures.isEmpty,let img=Bundle.main.url(forResource:"Orbit",withExtension:"icns"),let data=try? Data(contentsOf:img){pictures=[data]}
         if let phase,!phase.tiles.isEmpty {pictures=phase.tiles}
         tileCount=pictures.count
         let side=1024

@@ -26,6 +26,7 @@ struct Advice:Identifiable {
 }
 extension Shot {
     var protection:String? {
+        if incomplete {return "분석이 완전하지 않아 자동 후보에서 제외했어요. 다시 분석해 주세요."}
         if input.favorite {return "즐겨찾기로 표시한 사진입니다."}
         if let a=input.asset {
             if a.mediaSubtypes.contains(.photoLive) {return "Live Photo는 정지 사진이 같아도 동영상 부분이 다를 수 있어요."}
@@ -100,7 +101,7 @@ extension Library {
             guard let keeper=group.shots.first else{continue}
             for s in group.shots {seen.insert(s.id)}
             for s in group.shots.dropFirst() {
-                let why=s.protection
+                let why=s.protection ?? (keeper.incomplete ? "비교 기준 사진을 완전히 분석하지 못해 자동 후보에서 제외했어요.":nil)
                 var notes=[String]()
                 if let why {notes.append(why)}
                 if group.exact {

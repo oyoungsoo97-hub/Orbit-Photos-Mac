@@ -61,6 +61,15 @@ import UniformTypeIdentifiers
     review.assess()
     guard review.proposals.filter({$0.reason == .protect}).count==2,review.proposals.contains(where:{$0.reason == .light}),review.proposals.contains(where:{$0.reason == .capture}),review.suggested.isEmpty else {throw ScanError("review safeguards failed")}
     print("PASS dark shot | old screenshot | receipt caution | favorite excluded")
+    let failed=Shot(Input(name:"unverified.jpg"),black,.other)
+    failed.incomplete=true
+    var uncertain=Library(items:[q,failed],groups:[Match(shots:[q,failed],exact:false)])
+    uncertain.assess()
+    guard uncertain.suggested.isEmpty else {throw ScanError("incomplete candidate")}
+    uncertain.groups=[Match(shots:[failed,q],exact:false)]
+    uncertain.assess()
+    guard uncertain.suggested.isEmpty else {throw ScanError("incomplete comparison")}
+    print("PASS incomplete analysis cannot trigger automatic selection")
     let model=Store()
     model.reset(lib)
     let g=lib.groups[0]

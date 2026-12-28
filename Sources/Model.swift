@@ -40,7 +40,8 @@ struct Input {
     var screenshot=false
     var demo:CGImage? = nil
     var network=false
-    func image(_ maxSide:Int)->CGImage? {
+    var changed:Date?
+    func image(_ maxSide:Int,manager:PHImageManager = .default())->CGImage? {
         if let demo {return demo}
         if let url,let s=CGImageSourceCreateWithURL(url as CFURL,nil) {
             return readSmall(s,maxSide)
@@ -52,8 +53,10 @@ struct Input {
         o.isSynchronous=true
         o.deliveryMode = .highQualityFormat
         o.resizeMode = .fast
-        PHImageManager.default().requestImage(for:asset,targetSize:CGSize(width:maxSide,height:maxSide),contentMode:.aspectFit,options:o) { pic,info in
-            if info?[PHImageErrorKey] == nil {value=pic?.cgImage(forProposedRect:nil,context:nil,hints:nil)}
+        manager.requestImage(for:asset,targetSize:CGSize(width:maxSide,height:maxSide),contentMode:.aspectFit,options:o) { pic,info in
+            guard info?[PHImageErrorKey] == nil,info?[PHImageCancelledKey] as? Bool != true,
+                  info?[PHImageResultIsDegradedKey] as? Bool != true else{return}
+            value=pic?.cgImage(forProposedRect:nil,context:nil,hints:nil)
         }
         return value
     }
@@ -82,19 +85,25 @@ final class Shot:Identifiable {
     var input:Input
     var kind:Kind
     var sub:String
-    let thumb:Data
+    var thumb:Data
+    var insight=""
+    var incomplete=false
+    var key:Data?
     var quality:Double=0
     var edges:Double=0, black:Double=0, white:Double=0, variation:Double=0
     var measured=false
-    var fingerprint:VNFeaturePrintObservation?
+    var fingerprint=[Float]()
     var dh:UInt64=0
     var tones=[UInt8]()
     var digest:Data?
     init(_ input: Input,_ image:CGImage,_ kind:Kind,_ sub:String="") {
         self.input=input;self.kind=kind;self.sub=sub;thumb=thumbData(image)
     }
-    var preview:CGImage? { guard let s=CGImageSourceCreateWithData(thumb as CFData,nil) else{return nil};return CGImageSourceCreateImageAtIndex(s,0,nil) }
-    var dateName:String {dayText(input.date)}
+    init(_ input:Input) {
+        self.input=input;kind=input.screenshot ? .screen:.other;sub="";thumb=Data()
+    }
+    var preview:CGImage? { guard !thumb.isEmpty,let s=CGImageSourceCreateWithData(thumb as CFData,nil) else{return nil};return CGImageSourceCreateImageAtIndex(s,0,nil) }
+    lazy var dateName:String=dayText(input.date)
     var pixels:String { "\(input.w) × \(input.h)" }
     var weight:Double { (input.favorite ? 10000 : 0) + log2(Double(max(1,input.w*input.h))) * 2.4 + log(1+quality)*4 }
 }
@@ -112,8 +121,13 @@ struct Library {
     var proposals=[Advice]()
     var skipped=0
     var visionFailures=0
+    var reused=0
+    var elapsed:Double=0
+    var usedCache=false
     var root:URL?
-    var byKind:[Kind:[Shot]] { Dictionary(grouping:items,by:\.kind) }
+    private(set) var index:[Kind:[Shot]]?=nil
+    mutating func reindex(){index=Dictionary(grouping:items,by:\.kind)}
+    var byKind:[Kind:[Shot]] { index ?? Dictionary(grouping:items,by:\.kind) }
     var kinds:[Kind] { let k = byKind;return Kind.allCases.filter{k[$0] != nil} }
     var byDay:[String:[Shot]] { Dictionary(grouping:items,by:\.dateName) }
     var suggested:Set<UUID> {Set(proposals.filter{$0.autoMark}.map(\.id))}
@@ -143,9 +157,25 @@ struct Library {
     }
 }
 final class Stopper {
-    private let lock=NSLock()
+    private let lock=NSCondition()
     private var stopped=false
-    func stop(){lock.lock();stopped=true;lock.unlock()}
+    private var held:Double?
+    private var pausedSeconds:Double=0
+    func stop(){lock.lock();stopped=true;lock.broadcast();lock.unlock()}
+    func pause(_ value:Bool){
+        lock.lock();defer{lock.unlock()}
+        if value && held == nil {held=ProcessInfo.processInfo.systemUptime}
+        if !value,let start=held {
+            pausedSeconds+=ProcessInfo.processInfo.systemUptime-start;held=nil
+            lock.broadcast()
+        }
+    }
+    var clock:Double {lock.lock();defer{lock.unlock()};return (held ?? ProcessInfo.processInfo.systemUptime)-pausedSeconds}
+    func proceed()->Bool {
+        lock.lock();defer{lock.unlock()}
+        while !stopped && held != nil {lock.wait()}
+        return !stopped
+    }
     var cancelled:Bool {lock.lock();defer{lock.unlock()};return stopped}
 }
 struct ScanError:LocalizedError {
@@ -158,6 +188,26 @@ struct Phase {
     var n=0
     var total=0
     var tiles:[Data]=[]
+    var step=0
+    var rate:Double=0
+    var reused=0,skipped=0,workers=1,matched=0
+    var counts=[Kind:Int]()
+    var active=[String]()
+    var recent=[Sample]()
+    var live:Sample?
+    var cacheEnabled=false
+    var source=""
     var progress:Double { total>0 ? Double(n)/Double(total):0 }
+}
+struct Sample:Identifiable {
+    let id:UUID
+    let photo:CGImage?
+    let name:String,day:String,size:String
+    let kind:Kind?
+    let action:String,explain:String,detail:String
+    init(_ s:Shot,photo:CGImage?,action:String,explain:String,detail:String,ready:Bool=true){
+        id=s.id;self.photo=photo;name=s.input.name;day=dayText(s.input.date);size=s.pixels
+        kind=ready ? s.kind:nil;self.action=action;self.explain=explain;self.detail=detail
+    }
 }
 

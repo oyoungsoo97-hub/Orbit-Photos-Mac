@@ -78,6 +78,9 @@ struct Sidebar:View {
                     Text("사진 앱이나 폴더를 선택해\n내 사진으로 시작하세요.").font(.system(size:12)).lineSpacing(3).foregroundStyle(subdued)
                 } else {
                     Text(data.label).lineLimit(1).font(.headline)
+                    if data.elapsed>0 {
+                        Text("분석 \(durationLabel(data.elapsed)) · 재사용 \(data.reused.formatted())장").foregroundStyle(subdued).font(.caption).lineLimit(2)
+                    }
                     Button{m.openSave()} label:{Tag(data.origin == .folder ? "분류한 사진 복사":"앨범 만들기","square.and.arrow.up").frame(maxWidth:.infinity)}.buttonStyle(Push(strong:true))
                     Button("체험용 사진으로 돌아가기"){m.reset(.sample())}.buttonStyle(.plain).font(.caption).foregroundStyle(subdued)
                 }
@@ -214,6 +217,10 @@ struct SpaceToolbar:View {
 struct Root:View {
     @EnvironmentObject var m:Store
     var body:some View{
+        Group {
+        if let p=m.phase,!m.saving {
+            ScanDashboard(p:p)
+        } else {
         HStack(spacing:0){
             Sidebar().disabled(m.frozen)
             Divider()
@@ -224,6 +231,8 @@ struct Root:View {
                     SpaceView()
                 } else if m.page == .advice {AdviceScreen()} else { Gallery() }
             }
+        }
+        }
         }.frame(minWidth:965,minHeight:685).background(ink).preferredColorScheme(.dark)
         .sheet(item:$m.dialog){d in
             switch d {case .source: SourcePicker();case .save: SavePicker();case .help: Guide()}
@@ -232,6 +241,7 @@ struct Root:View {
         .alert(item:$m.notice){v in Alert(title:Text(v.head),message:Text(v.text),dismissButton:.default(Text("확인")))}
     }
 }
+#if !ORBIT_TEST
 @main struct OrbitApp:App {
     @StateObject private var model=Store()
     var body:some Scene {
@@ -246,3 +256,4 @@ struct Root:View {
             }
     }
 }
+#endif
