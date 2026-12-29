@@ -22,10 +22,10 @@ main{overflow:clip}
 .intro a{pointer-events:all}
 .version{font-size:12px;letter-spacing:.13em;color:var(--blue);font-weight:600;gap:10px}
 .version i{width:7px;height:7px;background:#65ddeb;border-radius:50%;box-shadow:0 0 15px #65ddeb}
-h1,h2{margin:0;line-height:1.04;font-weight:660;word-spacing:.035em;letter-spacing:-.042em;text-wrap:balance}
+h1,h2{margin:0;line-height:1.07;font-weight:600;word-spacing:.035em;letter-spacing:-.032em;text-wrap:balance}
 h1{font-size:clamp(62px,6.6vw,93px);margin:24px 0 20px}
 h1 em{font-style:normal;color:var(--blue);background:linear-gradient(90deg,#7ec6ff,#9cf1e3);background-clip:text;-webkit-text-fill-color:transparent}
-p{color:var(--muted);max-width:45ch;margin:18px 0;font-size:clamp(16px,1.36vw,19px);text-wrap:pretty}
+p{color:var(--muted);max-width:45ch;margin:18px 0;font-size:clamp(17px,1.36vw,19px);line-height:1.48;text-wrap:pretty}
 .actions{gap:23px;margin:32px 0 15px;flex-wrap:wrap}
 .actions a{gap:9px;white-space:nowrap;font-size:15px;font-weight:600}
 .download{background:var(--blue);color:#041529;padding:14px 22px;border-radius:13px;box-shadow:0 7px 40px #4baaff1a}
@@ -35,9 +35,22 @@ small a{text-decoration:underline;text-underline-offset:3px}
 .planet{position:absolute;width:82%;left:36%;top:50%;transform:translateY(-53%);background:radial-gradient(closest-side,#11438570,transparent)}
 .planet img{display:block;width:100%;height:auto;mask-image:radial-gradient(ellipse,#000 38%,#000b 58%,transparent 73%)}
 .showcase,#install,footer{border-top:1px solid var(--line);padding:62px 0 84px}
-.tabs{gap:10px;margin-bottom:32px}
+.tabs{gap:4px;margin-bottom:32px;position:relative;width:fit-content;padding:4px;border:1px solid var(--line);border-radius:28px;background:#ffffff05}
 .tabs button,#share{font-size:14px;border:1px solid #ffffff24;border-radius:30px;padding:8px 18px;font-weight:540}
-.tabs [aria-pressed=true]{background:#92cfff22;border-color:#94ceff40;color:var(--blue)}
+.tabs button{border-color:transparent;z-index:1}
+.tabs [aria-pressed=true]{background:#92cfff22;color:var(--blue)}
+.tabs.ready [aria-pressed=true]{background:none}
+.tabs.ready::before{content:"";position:absolute;inset:4px auto 4px 0;background:#92cfff22;border-radius:22px;width:var(--pill-width);transform:translateX(var(--pill-x))}
+@media(prefers-reduced-motion:no-preference){
+  .actions a,.star,.tabs button,#share{transition:transform 150ms ease-out,background-color 180ms,color 180ms}
+  :is(.actions a,.star,.tabs button,#share):active{transform:scale(.97);transition-duration:80ms}
+  .tabs.switching::before{transition:transform 220ms cubic-bezier(.2,.8,.2,1),width 220ms ease}
+  .showcase article:not([hidden]){animation:reveal 180ms ease-out}
+  dialog[open]{animation:preview 230ms cubic-bezier(.2,.8,.2,1)}
+  dialog[open]::backdrop{animation:reveal 180ms ease-out}
+  @keyframes reveal{from{opacity:0}}
+  @keyframes preview{from{opacity:0;transform:scale(.97)}}
+}
 article:not([hidden]),#install{display:grid;grid-template-columns:34% 1fr;gap:7%;align-items:center}
 article{min-height:min(41vw,482px)}
 article a{border:1px solid #ffffff1f;border-radius:18px;background:#0a0e1b;overflow:hidden;box-shadow:0 16px 76px #0005}
@@ -75,7 +88,7 @@ video{width:100%;max-height:73vh;border-radius:12px;display:block}
   .actions,.version,.tabs{justify-content:center}.actions{margin:24px auto 10px}
   p{margin:14px auto}.intro p{max-width:48ch}
   article:not([hidden]),#install{grid-template-columns:1fr;gap:20px}
-  .showcase,#install{padding:42px 0}.tabs{gap:6px}.tabs button,#share{padding:8px 12px;font-size:13px}
+  .showcase,#install{padding:42px 0}.tabs{margin-inline:auto}.tabs button,#share{padding:9px 10px;font-size:13px}
   article{text-align:center}.tabs{margin-bottom:24px}article p{max-width:50ch}
   footer{gap:14px;font-size:13px}summary{font-size:16px}
 }
@@ -87,3 +100,4 @@ video{width:100%;max-height:73vh;border-radius:12px;display:block}
   .download{padding:13px}.version{font-size:10px}small{font-size:11px}
   footer span{display:none}footer{justify-content:space-between}
 }
+@media(max-width:365px){.tabs button{font-size:12px;padding-inline:7px}.tabs{gap:0}}
