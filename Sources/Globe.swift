@@ -36,10 +36,10 @@ final class Cosmos:MTKView,MTKViewDelegate {
     var dragging=false, story=0
     override init(frame:NSRect,device:MTLDevice?){
         super.init(frame:frame,device:device)
-        guard let device else {loadError="이 Mac에서 Metal을 시작할 수 없어요.";return}
+        guard let device else {loadError=L.metal;return}
         do {
             guard let url=Bundle.main.url(forResource:"Orbit",withExtension:"metal"),
-                  let land=Bundle.main.url(forResource:"Earth",withExtension:"bin") else {throw ScanError("그래픽 파일이 없습니다.")}
+                  let land=Bundle.main.url(forResource:"Earth",withExtension:"bin") else {throw ScanError(L.resources)}
             let data=try Data(contentsOf:land)
             earth=data.withUnsafeBytes { p in device.makeBuffer(bytes:p.baseAddress!,length:data.count,options:[]) }
             let lib=try device.makeLibrary(source:String(contentsOf:url,encoding:.utf8),options:nil)

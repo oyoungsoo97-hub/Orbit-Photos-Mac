@@ -31,15 +31,15 @@ final class Analyzer {
             var files=[Input]()
             let keys:[URLResourceKey]=[.isRegularFileKey,.isSymbolicLinkKey,.isPackageKey,.fileSizeKey,.creationDateKey,.contentModificationDateKey,.contentTypeKey,.isDirectoryKey]
             var unreadable=0
-            guard !["photoslibrary","photolibrary"].contains(folder.pathExtension.lowercased()),let walker=FileManager.default.enumerator(at:folder,includingPropertiesForKeys:keys,options:[.skipsHiddenFiles,.skipsPackageDescendants],errorHandler:{_,_ in unreadable+=1;return true}) else {throw ScanError("일반 사진 폴더를 선택해 주세요. 사진 보관함은 ‘사진 앱’으로 연결해 주세요.")}
+            guard !["photoslibrary","photolibrary"].contains(folder.pathExtension.lowercased()),let walker=FileManager.default.enumerator(at:folder,includingPropertiesForKeys:keys,options:[.skipsHiddenFiles,.skipsPackageDescendants],errorHandler:{_,_ in unreadable+=1;return true}) else {throw ScanError(L.chooseFolder)}
             let set=Set(keys)
             for case let url as URL in walker {
                 try check()
                 guard let v=try? url.resourceValues(forKeys:set) else {unreadable+=1;continue}
-                if v.isSymbolicLink==true || v.isPackage==true || url.pathExtension.lowercased()=="photoslibrary" || (v.isDirectory==true && url.lastPathComponent.hasPrefix("Orbit 정리 ")) {walker.skipDescendants();continue}
+                if v.isSymbolicLink==true || v.isPackage==true || url.pathExtension.lowercased()=="photoslibrary" || (v.isDirectory==true && ["Orbit 정리 ","Orbit Sorted ","Orbit Sortiert "].contains(where:url.lastPathComponent.hasPrefix)) {walker.skipDescendants();continue}
                 guard v.isRegularFile==true, v.contentType?.conforms(to:.image)==true else{continue}
                 let name=url.lastPathComponent
-                let screen=["screenshot","screen shot","스크린샷","화면 캡처","화면 캡쳐"].contains{ name.lowercased().contains($0) }
+                let screen=["screenshot","screen shot","bildschirmfoto","bildschirmaufnahme","스크린샷","화면 캡처","화면 캡쳐"].contains{ name.lowercased().contains($0) }
                 files.append(Input(url:url,name:name,date:v.creationDate,size:Int64(v.fileSize ?? 0),screenshot:screen,changed:v.contentModificationDate))
                 if files.count%64==0 {log.list(files.count)}
             }
@@ -60,7 +60,7 @@ final class Analyzer {
         // Do not fetch 97,000 resource lists (or originals) just to show the first image.
         return (assets.count,0,assets,{i in
             let a=assets.object(at:i)
-            return Input(asset:a,name:"사진 \(i+1)",date:a.creationDate,location:a.location,favorite:a.isFavorite,w:a.pixelWidth,h:a.pixelHeight,screenshot:a.mediaSubtypes.contains(.photoScreenshot),network:network,changed:a.modificationDate)
+            return Input(asset:a,name:L.photoIndex(i+1),date:a.creationDate,location:a.location,favorite:a.isFavorite,w:a.pixelWidth,h:a.pixelHeight,screenshot:a.mediaSubtypes.contains(.photoScreenshot),network:network,changed:a.modificationDate)
         })
     }
     private func fileInfo(_ input:inout Input)->CGImageSource? {
@@ -82,14 +82,14 @@ final class Analyzer {
     }
     func load(folder:URL?, span:Span, network:Bool,album:PHAssetCollection?=nil,exactOnly:Bool=false) throws -> Library {
         let began=stop.clock
-        var lib=Library(origin:folder == nil ? .photos:.folder,label:folder?.lastPathComponent ?? (album?.localizedTitle ?? "사진 보관함"),root:folder)
+        var lib=Library(origin:folder == nil ? .photos:.folder,label:folder?.lastPathComponent ?? (album?.localizedTitle ?? L.photoLibrary),wholeLibrary:folder == nil && album == nil,root:folder)
         let cache=cacheRoot.flatMap{AnalysisCache(directory:$0)}
         defer {cache?.flush()}
         let log=ScanProgress(lib.label,cache:cache != nil,stop:stop,report:report)
-        log.start(0,"사진 목록을 확인하고 있어요",0)
+        log.start(0,L.reading,0)
         let (count,unreadable,assets,source)=try inputs(folder,span,network,album,log)
         try check()
-        guard count>0 else {throw ScanError("선택한 범위에 읽을 수 있는 사진이 없어요. 기간이나 폴더, 사진 접근 권한을 확인해 주세요.")}
+        guard count>0 else {throw ScanError(L.noPhotos)}
         let manager:PHCachingImageManager?=folder==nil ? PHCachingImageManager():nil
         let selected=exactOnly ? try exactSelection(count,source,log,manager,unreadable):nil
         let workCount=selected?.count ?? count
@@ -98,7 +98,7 @@ final class Analyzer {
         let preheater:PhotoWindow?
         if !exactOnly,!network,let manager,let assets {preheater=PhotoWindow(manager,assets:assets,width:jobs*5)}
         else {preheater=nil}
-        log.start(exactOnly ? 3:1,exactOnly ? "일치한 사진의 분류와 보관 주의 확인":"사진 분류와 화질 분석",workCount,lanes:jobs)
+        log.start(exactOnly ? 3:1,exactOnly ? L.safeguards:L.analysis,workCount,lanes:jobs)
         let memo=RecognitionMemo()
         let pipeline=ScanPipeline(jobs,photos:folder==nil)
         lib.items=WorkList<Shot>(workCount).run(pipeline.readers,stop:stop){_,i in
@@ -121,7 +121,7 @@ final class Analyzer {
                     if preview || globe {
                         let pic=s.input.image(preview ? 400:180)
                         if let pic,globe {s.thumb=thumbData(pic)}
-                        if preview {log.inspecting(s,pic,"기록 확인","사진이 변경되지 않아 이전 분류를 사용합니다.")}
+                        if preview {log.inspecting(s,pic,L.history,L.unchanged)}
                     }
                     log.classified(i,s,reused:true)
                     return s
@@ -146,7 +146,7 @@ final class Analyzer {
                 if preview || globe {
                     let pic=im ?? other.preview ?? s.input.image(400)
                     if globe,let pic {s.thumb=other.thumb.isEmpty ? thumbData(pic):other.thumb}
-                    if preview {log.inspecting(s,pic.map{scaled($0,480)},"같은 이미지 확인","같은 입력의 인식 결과와 화질 측정값을 사용합니다.")}
+                    if preview {log.inspecting(s,pic.map{scaled($0,480)},L.sameImage,L.reuseDetail)}
                 }
                 cache?.save(s)
                 log.classified(i,s,shared:true)
@@ -172,8 +172,8 @@ final class Analyzer {
                 defer {memo.finish(key)}
                 log.processing(i,budget)
                 if log.claim(s) {
-                    let action=s.input.screenshot ? "스크린샷 문자 인식":"장면과 얼굴 분석"
-                    log.inspecting(s,scaled(image,480),action,s.input.screenshot ? "기기 안에서 한글과 영문을 읽고 용도를 구분합니다.":"피사체와 얼굴을 찾고 밝기 분포와 윤곽을 측정합니다.")
+                    let action=s.input.screenshot ? L.ocr:L.recognition
+                    log.inspecting(s,scaled(image,480),action,s.input.screenshot ? L.ocrHint:L.recognitionHint)
                 }
                 do {try self.recognize(s,image,slot)} catch {s.incomplete=true}
                 if s.fingerprint.isEmpty || !s.measured {s.incomplete=true}
@@ -193,7 +193,7 @@ final class Analyzer {
         try check()
         cache?.flush()
         lib.visionFailures=log.failures;lib.skipped=unreadable+log.snapshot.skipped;lib.reused=log.snapshot.reused;lib.shared=log.snapshot.shared
-        guard !lib.items.isEmpty else {throw ScanError("사진을 불러오지 못했어요. 파일 권한을 확인하거나 iCloud 사진 다운로드를 허용해 주세요.")}
+        guard !lib.items.isEmpty else {throw ScanError(L.noAccess)}
         lib.items.sort{($0.input.date ?? .distantPast) > ($1.input.date ?? .distantPast)}
         if exactOnly {
             var sets=[Data:[Shot]]()
@@ -210,7 +210,7 @@ final class Analyzer {
             lib.groups=try groups(lib.items,log,cache)
         }
         try check()
-        log.start(4,"보관할 사진과 추천 이유 정리",0)
+        log.start(4,L.assess,0)
         lib.reindex();lib.assess()
         cache?.flush();lib.usedCache=cache?.healthy==true
         for s in lib.items {s.digest=nil;s.key=nil}
@@ -224,29 +224,22 @@ final class Analyzer {
             let text=slot.text
             try handler.perform([printJob,text])
             let body=(text.results ?? []).compactMap{$0.topCandidates(1).first?.string}.joined(separator:" ").lowercased()
-            let rules=[("예약·티켓",["예약","탑승","항공","티켓","booking","flight","체크인","승차권"]),("영수증·결제",["거래","영수증","승인","결제","합계","송금","receipt","total"]),("쇼핑",["배송","구매","할인","쇼핑","쿠폰","cart","주문"]),("대화",["채팅","메시지","카카오톡","답장","보낸","읽음"]),("업무",["회의","프로젝트","일정","자료","meeting","메일"])]
-            item.sub=rules.first{r in r.1.contains{body.contains($0)}}?.0 ?? "기타 캡처"
-            item.insight=item.sub=="기타 캡처" ? "스크린샷 형식은 확인했지만 용도를 구분할 문구가 없어요.":"캡처 속 문구를 읽어 ‘\(item.sub)’로 분류했어요."
+            let type = CaptureType.classify(body)
+            item.sub = type.rawValue
+            item.evidence = .screenshot(type)
         } else {
             try handler.perform([printJob,identify,faces])
             let labels=(identify.results ?? []).prefix(14).filter{$0.confidence>0.20}.map{$0.identifier.lowercased()}
             let faceCount=(faces.results ?? []).filter{$0.boundingBox.width>0.055}.count
             if let (k,hits)=SceneRules.best(labels,faces:faceCount) {
                 item.kind=k
-                item.insight=hits.isEmpty ? "화면에서 뚜렷한 얼굴 \(faceCount)개를 찾았어요.":"장면 인식 단서  "+hits.map{Self.display($0)}.joined(separator:" · ")
+                item.evidence = hits.isEmpty ? .faces(faceCount) : .scene(hits)
             }
         }
         if let observation=printJob.results?.first {
             item.fingerprint=Self.vector(observation)
         }
     }
-    private static let words=[
-        "vegetable":"채소","pizza":"피자","meal":"식사","seafood":"해산물","beverage":"음료","salad":"샐러드","pastry":"페이스트리","restaurant":"식당","breakfast":"아침 식사","lunch":"점심 식사","dinner":"저녁 식사","sushi":"초밥","cooking":"요리",
-        "sunrise":"일출","sunset":"노을","forest":"숲","garden":"정원","snow":"눈","nature":"자연","sea":"바다","coast":"해안","cloud":"구름","rock":"바위","waterfall":"폭포","countryside":"시골","plant_flower":"꽃",
-        "city":"도시","architecture":"건축물","bridge":"다리","road":"도로","urban":"도시","monument":"기념물","airplane":"비행기","airport":"공항","vehicle":"차량","train":"기차","skyline":"스카이라인","night_view":"야경","selfie":"셀카","human":"사람","puppy":"강아지","kitten":"새끼 고양이","insect":"곤충","fish":"물고기","wildlife":"야생 동물","reptile":"파충류",
-        "newspaper":"신문","spreadsheet":"표","book_cover":"책 표지","printed_text":"인쇄된 글자","whiteboard":"화이트보드","invoice":"청구서","business_card":"명함",
-        "dog":"강아지","animal":"동물","cat":"고양이","mammal":"포유류","pet":"반려동물","food":"음식","dessert":"디저트","plate":"접시","drink":"음료","fruit":"과일","bread":"빵","cake":"케이크","coffee":"커피","portrait":"인물","people":"사람","person":"사람","clothing":"옷","cityscape":"도시 전경","street":"거리","building":"건물","tower":"타워","sky":"하늘","outdoor":"야외","tree":"나무","plant":"식물","sunset_sunrise":"노을","landscape":"풍경","mountain":"산","ocean":"바다","beach":"해변","water":"물","water_body":"수면","flower":"꽃","blue_sky":"푸른 하늘","document":"문서","receipt":"영수증","handwriting":"손글씨","bird":"새"]
-    private static func display(_ key:String)->String {words[key] ?? key.replacingOccurrences(of:"_",with:" ")}
     static func vector(_ f:VNFeaturePrintObservation)->[Float]{
         let d=f.data
         guard f.elementType == .float,d.count==f.elementCount*4 else{return []}
@@ -300,7 +293,7 @@ final class Analyzer {
         }
     }
     func groups(_ items:[Shot],_ log:ScanProgress,_ cache:AnalysisCache?) throws -> [Match] {
-        log.start(2,"비슷한 장면 비교",items.count)
+        log.start(2,L.compareScenes,items.count)
         var bins=[Int:[Int]](),piles=[[Shot]](),matches=0
         var visited=[Int](repeating:-1,count:items.count)
         var bySignature=[UInt64:Int]()
@@ -357,13 +350,13 @@ final class Analyzer {
         }.flatMap{$0}.filter{$0.digest==nil}
         if !candidatesForHash.isEmpty {
             let jobs=min(3,lanes,candidatesForHash.count)
-            log.start(3,"동일 파일과 용량 확인",candidatesForHash.count,lanes:jobs)
+            log.start(3,L.verifySize,candidatesForHash.count,lanes:jobs)
             _=WorkList<Bool>(candidatesForHash.count).run(jobs,stop:stop){lane,i in
                 let s=candidatesForHash[i]
                 log.foreground(lane,s.input.name)
                 if log.claim(s) {
                     let preview=s.preview ?? s.input.image(380)
-                    log.inspecting(s,preview,"파일 내용 대조","후보 사진의 데이터와 용량을 확인합니다.")
+                    log.inspecting(s,preview,L.verify,L.compareData)
                 }
                 self.hashAndSize(s);cache?.saveDigest(s)
                 log.hashed(lane,s)
@@ -421,8 +414,8 @@ private final class PhotoWindow {
 struct NoVerifiedMatches:LocalizedError {
     let count:Int,missed:Int
     var errorDescription:String? {
-        let skipped=missed>0 ? " 읽지 못한 항목은 \(missed.formatted())개입니다.":""
-        return "\(count.formatted())장 중 파일 내용이 같다고 확인한 사진이 없어요."+skipped+" 비슷한 컷도 보려면 전체 분석을 사용하세요."
+        let skipped=missed>0 ? L.missedCount(missed.formatted()):""
+        return L.noneVerified(count.formatted())+skipped+L.tryFull
     }
 }
 extension Analyzer {
@@ -452,7 +445,7 @@ extension Analyzer {
     private func exactSelection(_ count:Int,_ source:(Int)->Input,_ log:ScanProgress,_ manager:PHCachingImageManager?,_ unreadable:Int)throws->[Shot] {
         let workers=min(count,lanes+2)
         log.setExactScope(count)
-        log.start(1,"동일 사진 후보 선별",count,lanes:workers)
+        log.start(1,L.candidates,count,lanes:workers)
         let probes=WorkList<(Probe,Shot)>(count).run(workers,stop:stop){_,i in
             let input=source(i),s=Shot(input)
             let sample=log.claim(s)
@@ -466,7 +459,7 @@ extension Analyzer {
                 image=sample ? input.image(360):nil
                 key=Probe(w:0,h:0,size:input.size,pattern:0,tone:0)
             }
-            let note=key==nil ? "사진을 읽지 못해 건너뛰었어요.":(input.asset==nil ? "파일 크기가 같은 후보를 찾고 있어요.":"해상도와 축소판의 밝기 패턴을 확인하고 있어요.")
+            let note=key==nil ? L.skipUnreadable:(input.asset==nil ? L.sameSize:L.thumbnails)
             log.checked(s,photo:image,sampled:sample,failed:key==nil,detail:note)
             guard let key else{return nil}
             return (key,s)
@@ -477,14 +470,14 @@ extension Analyzer {
         let targets=probes.compactMap{(counts[$0.0] ?? 0)>1 ? $0.1:nil}
         let jobs=min(3,lanes,targets.count)
         guard !targets.isEmpty else {throw NoVerifiedMatches(count:count,missed:unreadable+log.snapshot.skipped)}
-        log.start(2,"후보의 파일 내용 대조",targets.count,lanes:jobs)
+        log.start(2,L.checkFiles,targets.count,lanes:jobs)
         let matches=WorkList<Shot>(targets.count).run(jobs,stop:stop){_,i in
             let s=targets[i],sample=log.claim(s)
             if sample,let asset=s.input.asset {s.input.name=AssetFilename(asset).resolve() ?? s.input.name}
             let pic=sample ? s.input.image(320):nil
             self.hashAndSize(s)
             let failed=s.digest==nil || s.input.size<=0
-            log.checked(s,photo:pic,sampled:sample,failed:failed,detail:failed ? "파일을 확인할 수 없어 제외했어요.":"파일의 크기와 전체 데이터로 일치 여부를 확인합니다.")
+            log.checked(s,photo:pic,sampled:sample,failed:failed,detail:failed ? L.excludeFile:L.checkBytes)
             return failed ? nil:s
         }
         try check()

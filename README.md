@@ -1,99 +1,60 @@
-# Orbit
+<p align="center"><img src="docs/Icon.png" width="92" alt="Orbit app icon"></p>
+<h1 align="center">Orbit for Mac</h1>
+<p align="center"><strong>Find duplicate photos. Compare the almost identical ones. See your library as a 3D globe.</strong></p>
+<p align="center"><a href="https://github.com/oyoungsoo97-hub/Orbit-Photos-Mac/releases/download/v1.4.0/Orbit-Mac-1.4.zip"><strong>Download Orbit 1.4 for Mac</strong></a> · <a href="https://oyoungsoo97-hub.github.io/Orbit-Photos-Mac/">Watch the 13-second demo</a> · <a href="README.de.md">Deutsch</a> · <a href="README.ko.md">한국어</a></p>
 
-맥 사진 보관함이나 폴더의 사진을 분석해 카테고리별로 정리하는 macOS 앱입니다. 비슷한 사진을 나란히 비교하고, 보관할 컷과 정리 후보를 고른 이유를 확인할 수 있습니다. **사진을 삭제하거나 원본을 이동하지 않습니다.**
+[![A globe assembled from a mosaic of sample photos in Orbit](docs/Globe.png)](https://oyoungsoo97-hub.github.io/Orbit-Photos-Mac/)
 
-[Mac 앱 다운로드](https://github.com/oyoungsoo97-hub/Orbit-Photos-Mac/releases/download/v1.3.0/Orbit-Mac-1.3.zip) · [13초 미리보기](https://github.com/oyoungsoo97-hub/Orbit-Photos-Mac/releases/download/v1.0.0/Orbit-Preview.mp4) · [사용법](./사용법.txt) · [릴리스](https://github.com/oyoungsoo97-hub/Orbit-Photos-Mac/releases/latest)
+Orbit is a native macOS photo organizer for **Apple Photos and Finder folders**. It finds duplicates and similar shots on your Mac, shows which photo it would keep and explains why. You can save the results as albums or copies. **Orbit never deletes or moves your originals.**
 
-![체험 사진을 모자이크로 배치한 Orbit 지구본](Docs/Globe.png)
+**macOS 14+** · Apple Silicon & Intel · English by default · Deutsch · 한국어 · No account or AI subscription
 
-## 시작하기
+## Try it without giving access to Photos
 
-1. macOS 14 Sonoma 이상에서 ZIP 파일을 풀고 `Orbit.app`을 응용 프로그램 폴더에 복사합니다. Apple Silicon과 Intel을 모두 지원하는 유니버설 빌드입니다. 별도 AI 구독, Codex, ChatGPT, 개발 도구가 필요하지 않습니다.
-2. 처음에는 체험용 사진이 열립니다. **결과 재생**으로 전체 애니메이션을 보거나 지구본을 드래그하고 스크롤해 보세요.
-3. **사진 앱 연결**에서 앨범과 기간을 고르고 **분석 시작**을 누릅니다. 일반 폴더를 분석하려면 **폴더 선택**을 사용합니다.
-4. **삭제 추천**에서 비교 사진과 추천 근거를 보고 후보를 조정합니다. **중복 및 유사 사진**에서 보관할 컷을 바꿀 수 있습니다.
-5. 사진 앱에서는 **앨범 만들기**, 폴더에서는 **분류한 사진 복사**를 눌러 결과를 저장합니다. 정리할 사진만 따로 보려면 **정리 후보만**을 선택하세요.
+1. Download the [Mac ZIP](https://github.com/oyoungsoo97-hub/Orbit-Photos-Mac/releases/download/v1.4.0/Orbit-Mac-1.4.zip), unzip it and put **Orbit.app** in Applications. You can compare the ZIP with the [published SHA-256 checksum](https://github.com/oyoungsoo97-hub/Orbit-Photos-Mac/releases/download/v1.4.0/SHA256SUMS.txt).
+2. Orbit opens with **19 sample photos**. Click **Play Results** to see a globe break into category planets. Drag to rotate, scroll to zoom, or click a planet to explore. Positions are artistic, independent of GPS.
+3. Open **Cleanup Review** to compare a pair. Orbit explains its pick using clues such as favorites, resolution and sharpness. Change the selection in **Duplicates & Similar**.
+4. To change the interface, use the language buttons at the bottom of the sidebar or the **Language** menu. Orbit remembers your choice.
 
-> 이 빌드는 임시 로컬 서명을 사용하며 Apple Developer ID 서명과 공증을 받지 않았습니다. 다른 Mac의 보안 정책에 따라 실행이 제한될 수 있습니다. [Apple 앱 보안 안내](https://support.apple.com/ko-kr/102445)
+> The public build is ad hoc signed and has no Apple Developer ID notarization. macOS may block it. See [Apple’s guidance](https://support.apple.com/102445) or build from source below.
 
-## 1.3에서 분석 방식 선택하기
+## Pick the scan that fits
 
-**전체 분석**은 기본 설정입니다. 기존의 분류, 화질, 얼굴, 문자 인식과 유사 사진 비교를 모두 실행합니다. 사진 앱에서는 파일명 조회와 이미지 준비를 동시에 진행합니다. 같은 입력의 분석이 진행 중이면 완료된 결과를 공유합니다. 일반 폴더에서는 같은 크기의 작은 파일을 먼저 대조해 동일 파일의 반복 해독을 줄입니다.
+Choose **Connect Photos** for an album and date range, or **Choose Folder** for files and their subfolders. Start with one album if you have a large library.
 
-**동일 사진만 빠르게**는 같은 파일을 먼저 정리하기 위한 선택 사항입니다. 사진 앱 연결 화면이나 일반 폴더를 고르는 창에서 선택합니다. 사진 앱의 경우 해상도와 축소판 밝기 패턴으로, 폴더에서는 파일 크기로 후보를 좁힙니다. 그중 현재 정지 이미지 데이터의 크기와 SHA-256 값이 일치하는 사진만 분류하고 추천합니다. 미리보기가 다르거나 파일에 접근할 수 없으면 중복을 놓칠 수 있습니다. 유사 사진과 전체 카테고리를 보려면 전체 분석을 선택하세요.
+| | Full Scan · default | Quick Duplicates |
+| --- | --- | --- |
+| Best for | Choosing between shots of the same moment | Looking for identical still images |
+| What it checks | Eight categories, faces, screenshot text, exposure, sharpness and visual similarity | Dimensions and thumbnails in Photos, or file sizes in folders, then byte count and SHA-256 of candidate still images |
+| What you see | All readable photos, review reasons and matching groups | Verified matches only. Different thumbnails or inaccessible files can hide duplicates |
 
-![동일 사진 빠른 검사에서 파일 내용을 비교하는 화면](Docs/Quick.png)
+![Live scan with a dog photo, category totals, reasons and current progress](docs/Scan.png)
 
-## 대용량 분석
+**An identical still image can have different album memberships, notes, edits or Live Photo video.** Review the original before deciding. Orbit flags favorites, RAW files, documents and other sensitive items for extra care. Quality warnings and old screenshots alone never trigger automatic selection.
 
-![체험 사진으로 확인한 실시간 분석 화면](Docs/Scan.png)
+## Privacy and saving
 
-- 사진을 읽고 화질을 측정하는 동안 이미 준비된 사진의 장면과 얼굴, 문자를 인식합니다. 8코어 M1과 메모리 8GB 기준으로 동시 인식 수를 5장에서 최대 6장으로 늘렸습니다. 시스템의 발열이나 메모리 경고 단계에 따라 동시 인식 수를 5장, 2장 또는 1장으로 제한하고, 상태가 회복되면 다시 늘립니다.
-- 인식 대기열이 커지지 않도록 각 작업이 처리될 때까지 다음 이미지 준비량을 제한합니다. [Swift Async Algorithms의 채널 설계](https://github.com/apple/swift-async-algorithms/blob/main/Sources/AsyncAlgorithms/AsyncAlgorithms.docc/Guides/Channel.md)를 참고했습니다. 추가 패키지 설치는 필요 없습니다. [Apple PhotoKit 문서](https://developer.apple.com/documentation/photos/phcachingimagemanager/startcachingimages%28for%3Atargetsize%3Acontentmode%3Aoptions%3A%29)에 맞춰 로컬 이미지 미리 읽기와 실제 요청에는 같은 크기와 옵션을 사용합니다.
-- ‘기록 재사용’은 이전에 저장한 결과를 불러온 수입니다. ‘반복 인식 생략’은 같은 작업에서 분석용 이미지의 픽셀과 규격, 색상 공간, 캡처 여부 등이 일치해 다시 인식할 필요가 없었던 수입니다. 분석용 이미지가 일치해도 동일 파일로 확정하지 않습니다. 원본 데이터의 크기가 서로 다르면 이미 동일하지 않음을 알 수 있어 해당 묶음의 추가 파일 읽기를 생략합니다.
-- 진행 화면에 처리 중인 파일명 일부와 대표 사진을 표시합니다. 분류 단서와 화질 정보, 카테고리별 장수, 재사용과 건너뜀, 현재 단계의 처리 속도와 예상 남은 시간을 확인할 수 있습니다. 최근 사진을 눌러 고정하거나 눈 아이콘으로 가릴 수 있습니다.
-- **일시 정지** 후 **계속 분석**을 누르면 이어집니다. **중단** 후에는 같은 범위를 다시 선택하세요. 분석 기록 재사용이 켜져 있으면 변경 없는 사진의 저장된 결과를 불러옵니다. 범위 안의 사진을 다시 비교해 새 사진과 기존 사진의 유사 관계도 반영합니다. 빠른 검사의 후보 선별과 원본 대조는 매번 새로 실행합니다. 같은 Mac에 남아 있는 1.1과 1.2 기록은 그대로 사용합니다. 다른 Mac을 처음 사용하거나 1.0에서 업그레이드한 경우에는 첫 분석이 필요합니다.
-- 사진 분석에 실패한 경우 자동 후보에서 제외하고 다음 실행에서 다시 시도합니다. 완료한 뒤 사진을 크게 열어 분류 근거를 다시 볼 수 있습니다.
+- Vision runs on your Mac. Orbit sends no photos to an external AI service. iCloud downloads start off. Your cloud storage provider may still fetch files when you open a synced folder.
+- To speed up repeat scans, a local index keeps categories, feature vectors, file comparison data and some filenames. It excludes original photos, thumbnails, full paths, coordinates and recognized text. Disable reuse or choose **Clear History** from Help or the Photos picker.
+- **Create Albums** requires full Photos access and may sync through iCloud. **Copy Photos** uses additional disk space. Grouping by date and place puts approximate coordinates in names. Save choices before closing or loading a new collection.
 
-### 성능 확인
+## Reproduce the checks
 
-14코어, 메모리 36GB인 Mac에서 동시 인식 수를 8GB M1용 설정에 맞춰 각각 5장과 6장으로 지정했습니다. 각 시험은 새로운 분석 기록으로 시작했습니다. 같은 1,280 × 960 JPEG 폴더를 세 번씩 처리한 중앙값입니다.
-
-| 전체 분석 구성 | 1.2 | 1.3 |
-| --- | ---: | ---: |
-| 체험 사진을 다르게 자른 960장, 한글·영문 문자가 있는 캡처 46장 포함 | 4.878초 | 4.935초 |
-| 체험 파일 240장을 네 번씩 반복한 960장 | 2.431초 | 1.327초 |
-
-중복 없는 사진의 전체 분석 시간은 개선되지 않았습니다. 반복 사진이 많은 경우에는 약 45% 단축됐습니다. 두 구성의 모든 실행에서 파일별 분류, 캡처 용도, 유사 사진 묶음, 추천 항목과 비교 대상이 1.2와 일치했습니다. 인식 실패와 건너뜀은 없었습니다. 1.2에서 저장한 기록 960건도 재사용했습니다.
-
-별도 시험에서 960장에 정확한 복사본 32장을 넣었습니다. 1.3의 빠른 검사는 3회 모두 동일 사진 32쌍을 확인했고 중앙값은 0.298초였습니다. 같은 폴더의 전체 분석은 중앙값 4.855초였습니다. 두 검사의 범위가 다릅니다. 픽셀과 크기가 같아도 서로 다른 내용을 포함한 파일은 동일 사진으로 표시하지 않는지 확인했습니다.
-
-97,000건의 합성 특징 데이터로 비교와 추천 단계를 시험했습니다. 실제 M1 보관함이나 iCloud 다운로드를 포함한 전체 97,000장 분석 시간은 측정하지 않았습니다. 사진 앱에서는 원본 접근 속도와 축소판 상태에 따라 결과와 시간이 달라집니다.
-
-## 분석 기준
-
-| 분류 | 확인하는 내용 |
-| --- | --- |
-| 동일 사진 | 비교 후보의 정지 이미지 데이터가 같은지 확인합니다. 편집 내역, 앨범 소속, Live Photo 동영상은 비교하지 않습니다. |
-| 비슷한 컷 | 이미지 특징, 밝기 분포, 장면의 유사도를 비교합니다. 해상도, 윤곽, 즐겨찾기를 고려해 보관할 컷을 제안합니다. |
-| 화질 점검 | 윤곽이 적거나 지나치게 어둡고 밝은 사진, 해상도가 낮은 사진을 보여줍니다. |
-| 오래된 캡처 | 90일이 지난 스크린샷은 용도를 다시 확인하도록 표시합니다. |
-| 보관 주의 | 즐겨찾기, Live Photo, 보정본, 인식된 RAW, 문서와 영수증 등을 자동 후보에서 제외합니다. |
-
-화질과 캡처 날짜만으로 자동 후보에 넣지 않습니다. 추천은 검토용이며 중복을 놓치거나 다른 장면을 비슷하다고 판단할 수 있습니다. 용량 합계는 크기를 확인한 후보만 포함합니다. 앨범 생성이나 복사는 저장 공간을 비우지 않습니다.
-
-![카테고리별 사진을 행성으로 표현한 Orbit 그래픽](Docs/Planets.png)
-
-## 개인정보와 저장
-
-- 선택한 범위의 정지 사진을 Apple Vision으로 Mac에서 분석합니다. 외부 AI 서버로 사진을 보내지 않습니다. iCloud에서 원본을 받는 옵션은 기본으로 꺼져 있습니다.
-- **변경 없는 사진의 분석 기록 재사용**은 기본으로 켜져 있습니다. 로컬 SQLite 파일에 식별 정보와 변경 시각 등에서 생성한 키, 분류, 판단 단서, 수치화한 이미지 특징, 파일 비교 값, 사진 앱의 파일명 등을 저장합니다. 원본, 축소판, 전체 파일 경로, 위치 좌표, 인식한 문장 원문은 기록에 남기지 않습니다. 사진 앱 연결 화면이나 도움말에서 재사용을 끄거나 **기록 비우기**로 저장된 분석 기록만 지울 수 있습니다.
-- 사진 앱에 앨범을 만들려면 전체 사진 접근 권한이 필요합니다. iCloud 사진을 쓰면 새 앨범이 다른 기기에도 동기화될 수 있습니다.
-- 날짜와 장소별 저장을 선택하면 앨범명에 대략적인 좌표가 포함됩니다. 지구본 위 배치는 연출용이며 촬영 위치를 나타내지 않습니다.
-- 앱을 닫거나 다른 사진을 불러오기 전에 결과를 저장하세요. 검토와 분류 변경 사항은 현재 작업 동안만 유지됩니다.
-
-## 소스에서 빌드하기
-
-macOS에서 Swift와 macOS SDK가 포함된 Xcode 또는 Command Line Tools를 준비하세요. 이 저장소에는 데모 이미지, 아이콘, 지도와 Metal 셰이더가 포함되어 있습니다.
+Use a Mac with Swift and the macOS SDK from Xcode or Command Line Tools.
 
 ```sh
+git clone https://github.com/oyoungsoo97-hub/Orbit-Photos-Mac.git
+cd Orbit-Photos-Mac
 bash build.command
+bash Tools/check.command
 ```
 
-결과는 `Build/Orbit.app`입니다. 빌드 스크립트가 두 아키텍처를 각각 컴파일하고 하나의 실행 파일로 묶은 다음 임시 서명과 검증을 수행합니다.
+The build produces `Build/Orbit.app`. The test suite creates local fixtures from sample images, checks duplicate safeguards, cancellation, cache reuse across languages and exports, and renders sample dashboards. It does not open your Photos library. A separate 97,000-item test measures **matching precomputed vectors only**. It is not a full-library timing estimate.
 
-검증은 `bash Tools/check.command`로 실행합니다. 체험 사진을 사용해 첫 분석 및 재분석 결과, 중단과 재개, 파일 변경 감지, 비교 계산, 추천 보호 규칙, 복사와 화면 표시를 확인합니다. 결과와 예시 화면은 `Build/Checks.*`에 저장됩니다. 별도로 960장 시험을 실행하려면 위 명령에서 출력한 시험 폴더의 `bench`를 사용합니다.
+## Help improve Orbit
 
-```sh
-run=$(ls -dt Build/Checks.*/ | head -1)
-"$run/bench" "$run/large" prepare960 Resources/Demo.png
-ORBIT_EXPECTED=960 ORBIT_REPORT="$run/cold.txt" "$run/bench" "$run/large" "$run/large-cache" 5
-ORBIT_EXPECTED=960 ORBIT_REPORT="$run/warm.txt" "$run/bench" "$run/large" "$run/large-cache" 5
-cmp "$run/cold.txt" "$run/warm.txt"
-```
+[Report a bug](https://github.com/oyoungsoo97-hub/Orbit-Photos-Mac/issues/new?template=bug.yml) or [suggest a change](https://github.com/oyoungsoo97-hub/Orbit-Photos-Mac/issues/new?template=idea.yml). For slow scans, share your Mac model, memory, photo count, source, scan mode and whether the cache was warm. Please omit private photos, filenames and location data.
 
-- `Sources/` — SwiftUI 화면, PhotoKit 연동, 분류, 제안, 내보내기
-- `Resources/` — Metal 셰이더, 지구본 좌표, 체험 사진, 앱 아이콘
-- `Tools/` — 테스트, 그래픽 검증, 리소스 생성 도구와 체험 이미지 제작 기록
+If Orbit helped you choose a keeper, star the project or share the [demo](https://oyoungsoo97-hub.github.io/Orbit-Photos-Mac/) with another Mac photographer.
 
-지도는 [Natural Earth 1:110m Land](https://www.naturalearthdata.com/downloads/110m-physical-vectors/) 공개 도메인 데이터를 사용합니다. 체험용 이미지는 OpenAI image_gen으로 생성했습니다.
+Built with SwiftUI, PhotoKit, Vision and Metal. Land data from [Natural Earth](https://www.naturalearthdata.com/downloads/110m-physical-vectors/). Sample images generated with OpenAI image generation.

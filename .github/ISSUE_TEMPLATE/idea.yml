@@ -1,0 +1,15 @@
+name: Feature idea · Vorschlag · 기능 제안
+description: Suggest an improvement for Orbit.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please keep private photos and personal information out of public issues.
+        Keine privaten Fotos oder persönlichen Daten veröffentlichen.
+        공개 게시물에 개인 사진이나 개인정보를 올리지 마세요.
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help? / Was würde dir helfen? / 어떤 기능이 필요하세요?
+    validations:
+      required: true

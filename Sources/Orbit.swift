@@ -36,7 +36,7 @@ struct SideLink:View {
         Button{model.go(page)} label:{
             HStack(spacing:10){
                 Image(systemName:icon).font(.system(size:14,weight:.medium)).frame(width:19).foregroundStyle(tint)
-                Text(title).font(.system(size:13,weight:on ? .semibold:.medium))
+                Text(title).font(.system(size:13,weight:on ? .semibold:.medium)).lineLimit(1).minimumScaleFactor(0.82)
                 Spacer()
                 if let count{Text(count.formatted()).font(.system(size:12,design:.rounded)).foregroundStyle(on ? ice:subdued)}
             }.padding(.horizontal,10).frame(height:34).contentShape(Rectangle())
@@ -53,61 +53,73 @@ struct Sidebar:View {
                 Image(nsImage:NSApp.applicationIconImage).resizable().frame(width:42,height:42)
                 Text("Orbit").font(.system(size:27,weight:.bold,design:.rounded)).tracking(-1)
                 Spacer()
-                Button{m.dialog = .help} label:{Image(systemName:"questionmark.circle").font(.system(size:15)).foregroundStyle(subdued)}.buttonStyle(.plain).help("사용 방법")
+                Button{m.dialog = .help} label:{Image(systemName:"questionmark.circle").font(.system(size:15)).foregroundStyle(subdued)}.buttonStyle(.plain).help(L.help)
             }.padding(.top,19).padding(.bottom,19).padding(.horizontal,6)
             ScrollView {
                 VStack(alignment:.leading,spacing:3) {
-                    Text("보관함").font(.caption.weight(.semibold)).foregroundStyle(subdued).padding(.leading,11).padding(.bottom,6)
-                    SideLink(.space,"사진 우주","globe.asia.australia.fill")
-                    SideLink(.grid,"모든 사진","photo.stack",data.items.count)
-                    SideLink(.days,"날짜별 보기","calendar")
-                    SideLink(.advice,"삭제 추천","checklist",data.proposals.count,Color(red:1,green:0.76,blue:0.38))
-                    SideLink(.review,"중복 및 유사 사진","rectangle.on.rectangle.angled",data.groups.count,Color(red:1,green:0.60,blue:0.52))
+                    Text(L.library).font(.caption.weight(.semibold)).foregroundStyle(subdued).padding(.leading,11).padding(.bottom,6)
+                    SideLink(.space,L.space,"globe.asia.australia.fill")
+                    SideLink(.grid,L.allPhotos,"photo.stack",data.items.count)
+                    SideLink(.days,L.byDay,"calendar")
+                    SideLink(.advice,L.advice,"checklist",data.proposals.count,Color(red:1,green:0.76,blue:0.38))
+                    SideLink(.review,L.groups,"rectangle.on.rectangle.angled",data.groups.count,Color(red:1,green:0.60,blue:0.52))
                     Divider().padding(.vertical,13).padding(.horizontal,8)
                     HStack{
-                        Text("카테고리").font(.caption.weight(.semibold)).foregroundStyle(subdued)
+                        Text(L.categories).font(.caption.weight(.semibold)).foregroundStyle(subdued)
                         Spacer()
-                        Button{m.go(.space);m.split=true}label:{Image(systemName:"circle.grid.3x3.fill").foregroundStyle(subdued)}.buttonStyle(.plain).help("행성으로 보기")
+                        Button{m.go(.space);m.split=true}label:{Image(systemName:"circle.grid.3x3.fill").foregroundStyle(subdued)}.buttonStyle(.plain).help(L.showPlanets)
                     }.padding(.horizontal,11).padding(.bottom,6)
                     ForEach(data.kinds){kind in SideLink(.kind(kind),kind.name,kind.icon,groups[kind]?.count,kind.color)}
                 }
             }.scrollIndicators(.hidden)
             VStack(alignment:.leading,spacing:12) {
                 if data.origin == .demo {
-                    Tag("체험용 사진으로 보는 중","sparkles").font(.system(size:12,weight:.medium)).foregroundStyle(ice)
-                    Text("사진 앱이나 폴더를 선택해\n내 사진으로 시작하세요.").font(.system(size:12)).lineSpacing(3).foregroundStyle(subdued)
+                    Tag(L.demoActive,"sparkles").font(.system(size:12,weight:.medium)).foregroundStyle(ice)
+                    Text(L.start).font(.system(size:12)).lineSpacing(3).foregroundStyle(subdued)
                 } else {
                     Text(data.label).lineLimit(1).font(.headline)
-                    if let n=data.exactScope {Text("검사 \(n.formatted())장 · 일치 \(data.items.count.formatted())장").foregroundStyle(ice).font(.caption)}
+                    if let n=data.exactScope {Text(L.checked(n.formatted(), data.items.count.formatted())).foregroundStyle(ice).font(.caption)}
                     if data.elapsed>0 {
-                        Text("분석 \(durationLabel(data.elapsed)) · 재사용 \(data.reused.formatted())장").foregroundStyle(subdued).font(.caption).lineLimit(2)
-                        if data.shared>0 {Text("반복 인식 생략 \(data.shared.formatted())장").foregroundStyle(ice).font(.caption)}
+                        Text(L.runtime(durationLabel(data.elapsed), data.reused.formatted())).foregroundStyle(subdued).font(.caption).lineLimit(2)
+                        if data.shared>0 {Text(L.shared(data.shared.formatted())).foregroundStyle(ice).font(.caption)}
                     }
-                    Button{m.openSave()} label:{Tag(data.origin == .folder ? "분류한 사진 복사":"앨범 만들기","square.and.arrow.up").frame(maxWidth:.infinity)}.buttonStyle(Push(strong:true))
-                    Button("체험용 사진으로 돌아가기"){m.reset(.sample())}.buttonStyle(.plain).font(.caption).foregroundStyle(subdued)
+                    Button{m.openSave()} label:{Tag(data.origin == .folder ? L.copySorted:L.makeAlbums,"square.and.arrow.up").frame(maxWidth:.infinity)}.buttonStyle(Push(strong:true))
+                    Button(L.backDemo){m.reset(.sample())}.buttonStyle(.plain).font(.caption).foregroundStyle(subdued)
                 }
             }.padding(14).frame(maxWidth:.infinity,alignment:.leading).surface().padding(.bottom,14)
-            Tag("이 Mac에서 분석","lock.fill").foregroundStyle(subdued).font(.system(size:11)).padding(.leading,10).padding(.bottom,17)
-        }.padding(.horizontal,13).frame(width:216).background(pane)
+            HStack(spacing:2) {
+                ForEach(Language.allCases,id:\.self) { lang in
+                    Button { m.setLanguage(lang) } label: {
+                        Text(lang.name).font(.system(size:12,weight:.semibold)).lineLimit(1)
+                            .foregroundStyle(lang == m.language ? ice : subdued)
+                            .frame(maxWidth:.infinity,minHeight:28).contentShape(Rectangle())
+                            .background(RoundedRectangle(cornerRadius:7).fill(lang == m.language ? ice.opacity(0.14):.clear))
+                    }.buttonStyle(.plain)
+                        .accessibilityAddTraits(lang == m.language ? .isSelected : [])
+                }
+            }.padding(3).surface(10).padding(.bottom,12)
+            .accessibilityElement(children:.contain).accessibilityLabel(tr("Language","Sprache","언어"))
+            Tag(L.local,"lock.fill").foregroundStyle(subdued).font(.system(size:11)).padding(.leading,10).padding(.bottom,17)
+        }.padding(.horizontal,13).frame(width:242).background(pane)
     }
 }
 struct Header:View {
     @EnvironmentObject var m:Store
     var title:String{
-        switch m.page{case .space:return "사진 우주";case .grid:return "모든 사진";case .review:return "중복 및 유사 사진";case .days:return "날짜별 보기";case .kind(let k):return k.name;case .advice:return "삭제 추천"}
+        switch m.page{case .space:return L.space;case .grid:return L.allPhotos;case .review:return L.groups;case .days:return L.byDay;case .kind(let k):return k.name;case .advice:return L.advice}
     }
     var body:some View {
         HStack(spacing:10) {
-            Text(title).font(.system(size:22,weight:.bold))
+            Text(title).font(.system(size:22,weight:.bold)).lineLimit(1).minimumScaleFactor(0.75)
             if m.library.exactScope != nil {
-                Text("동일 사진만").font(.caption).foregroundStyle(ice).padding(.horizontal,8).padding(.vertical,5).surface(7,ice.opacity(0.09))
+                Text(L.exactOnly).font(.caption).foregroundStyle(ice).padding(.horizontal,8).padding(.vertical,5).surface(7,ice.opacity(0.09))
             }
             if m.library.origin == .demo {
-                Text("체험 모드").font(.system(size:11,weight:.semibold)).foregroundStyle(ice).padding(.horizontal,9).padding(.vertical,5).surface(7,ice.opacity(0.09))
+                Text(L.demo).font(.system(size:11,weight:.semibold)).foregroundStyle(ice).padding(.horizontal,9).padding(.vertical,5).surface(7,ice.opacity(0.09))
             }
             Spacer()
-            Button{m.folder()}label:{Tag("폴더 선택","folder")}.buttonStyle(Push())
-            Button{m.photos()}label:{Tag("사진 앱 연결","photo.on.rectangle.angled")}.buttonStyle(Push(strong:true))
+            Button{m.folder()}label:{Tag(L.choose,"folder")}.buttonStyle(Push())
+            Button{m.photos()}label:{Tag(L.connect,"photo.on.rectangle.angled")}.buttonStyle(Push(strong:true))
         }.padding(.horizontal,27).frame(height:69)
     }
 }
@@ -127,11 +139,11 @@ struct SpaceView:View {
     @EnvironmentObject var m:Store
     var storyText:String {
         switch m.story {
-        case 1:return "사진 \(m.library.items.count.formatted())장이 모여 만든 지구"
-        case 2:return "중복·유사 사진 \(m.library.groups.count.formatted())묶음"
-        case 3:return "정리 후보 \(m.marks.count.formatted())장"
-        case 4:return "카테고리 \(m.library.kinds.count)개"
-        case 5:return "정리 후보 용량"
+        case 1:return L.storyGlobe(m.library.items.count.formatted())
+        case 2:return L.storyGroups(m.library.groups.count.formatted())
+        case 3:return L.storyPicks(m.marks.count.formatted())
+        case 4:return L.storyCategories(m.library.kinds.count)
+        case 5:return L.selectedSize
         default:return ""
         }
     }
@@ -141,7 +153,7 @@ struct SpaceView:View {
             ZStack{
                 PlanetStage(library:lib,phase:m.phase,token:m.replay,run:m.playing,split:m.split,ratio:Float(m.marks.count)/Float(max(1,lib.items.count)),story:m.story,failure:$m.failedGPU)
                 if let error=m.failedGPU{
-                    VStack(spacing:12){Text("3D 보기를 시작할 수 없어요").font(.title2.bold());Text(error).lineLimit(4).foregroundStyle(subdued);Button("사진 목록 보기"){m.go(.grid)}.buttonStyle(Push())}.padding(30)
+                    VStack(spacing:12){Text(L.gpuError).font(.title2.bold());Text(error).lineLimit(4).foregroundStyle(subdued);Button(L.seeList){m.go(.grid)}.buttonStyle(Push())}.padding(30)
                 }
                 if m.split && m.phase==nil {
                     GeometryReader { geo in
@@ -168,7 +180,7 @@ struct SpaceView:View {
                     }
                 }
                 if !m.split && m.phase==nil && m.failedGPU==nil && m.story==0 {
-                    VStack{Spacer();Text("드래그로 회전  ·  스크롤로 확대").foregroundStyle(subdued).font(.system(size:12)).padding(.bottom,13)}.allowsHitTesting(false)
+                    VStack{Spacer();Text(L.gestures).foregroundStyle(subdued).font(.system(size:12)).padding(.bottom,13)}.allowsHitTesting(false)
                 }
             }.clipped()
             if let phase=m.phase {
@@ -180,16 +192,16 @@ struct SpaceView:View {
                         }
                         if phase.total>0 {ProgressView(value:phase.progress).tint(ice)} else {ProgressView().controlSize(.small)}
                     }
-                    if !m.saving {Button("중단"){m.stop?.stop();m.phase?.title="진행 중인 사진을 마무리하고 있어요"}.buttonStyle(Push())}
+                    if !m.saving {Button(L.stop){m.stop?.stop();m.phase?.title=L.finishing}.buttonStyle(Push())}
                 }.padding(23).surface(16).padding(.horizontal,24).padding(.bottom,22)
             } else {
                 HStack(spacing:0){
-                    Button{m.go(.grid)}label:{Metric(icon:"photo.stack.fill",label:"전체 사진",value:"\(lib.items.count.formatted())장",tint:ice)}
+                    Button{m.go(.grid)}label:{Metric(icon:"photo.stack.fill",label:L.totalPhotos,value:L.countPhotos(lib.items.count.formatted()),tint:ice)}
                     Divider().frame(height:39)
-                    Button{m.go(.review)}label:{Metric(icon:"square.on.square",label:"중복·유사 사진",value:"\(lib.groups.count.formatted())묶음",tint:Color(red:1,green:0.60,blue:0.52))}
+                    Button{m.go(.review)}label:{Metric(icon:"square.on.square",label:L.duplicateGroups,value:L.countGroups(lib.groups.count.formatted()),tint:Color(red:1,green:0.60,blue:0.52))}
                     Divider().frame(height:39)
-                    Button{m.go(.advice)}label:{Metric(icon:"internaldrive",label:"정리 후보 용량",value:m.summary,tint:Color(red:0.38,green:0.89,blue:0.74))}
-                        .help("선택한 후보의 크기 합계입니다. 크기 미상은 제외하며 실제 확보되는 저장 공간과 다를 수 있어요.")
+                    Button{m.go(.advice)}label:{Metric(icon:"internaldrive",label:L.selectedSize,value:m.summary,tint:Color(red:0.38,green:0.89,blue:0.74))}
+                        .help(L.sizeHint)
                 }.buttonStyle(.plain).frame(height:84).surface(16,Color.white.opacity(0.047)).padding(.horizontal,26).padding(.bottom,22)
             }
         }
@@ -202,7 +214,7 @@ struct SpaceToolbar:View {
             HStack(spacing:2){
                 ForEach([false,true],id:\.self){split in
                     Button{m.stopReplay();withAnimation(.easeInOut(duration:0.24)){m.split=split}}label:{
-                        Tag(split ? "행성":"지구본",split ? "circle.grid.2x2.fill":"globe.asia.australia")
+                        Tag(split ? L.planets:L.globe,split ? "circle.grid.2x2.fill":"globe.asia.australia")
                             .font(.system(size:12,weight:.semibold)).padding(.horizontal,13).frame(height:29)
                             .foregroundStyle(m.split==split ? Color.white:subdued)
                             .background(RoundedRectangle(cornerRadius:7).fill(Color.white.opacity(m.split==split ? 0.13:0)))
@@ -211,11 +223,11 @@ struct SpaceToolbar:View {
             }.padding(3).surface(10)
             Spacer()
             Button{if m.story>0 {m.stopReplay()} else {m.showResults()}}label:{
-                Tag(m.story>0 ? "재생 종료":"결과 재생",m.story>0 ? "stop.fill":"play.rectangle.fill")
+                Tag(m.story>0 ? L.endReplay:L.playResults,m.story>0 ? "stop.fill":"play.rectangle.fill")
                     .font(.system(size:12,weight:.semibold)).foregroundStyle(ice).padding(.horizontal,13).frame(height:33).surface(18)
-            }.help("사진 모으기부터 카테고리별 행성까지 연속 재생")
-            Button{m.stopReplay();m.replay+=1;m.split=false;m.playing=true}label:{Image(systemName:"arrow.counterclockwise").frame(width:33,height:33).surface(18)}.help("사진 모으기 다시 재생")
-            Button{m.stopReplay();m.playing.toggle()}label:{Image(systemName:m.playing ? "pause.fill":"play.fill").frame(width:33,height:33).surface(18)}.help(m.playing ? "회전 멈추기":"회전 시작")
+            }.help(L.tour)
+            Button{m.stopReplay();m.replay+=1;m.split=false;m.playing=true}label:{Image(systemName:"arrow.counterclockwise").frame(width:33,height:33).surface(18)}.help(L.replay)
+            Button{m.stopReplay();m.playing.toggle()}label:{Image(systemName:m.playing ? "pause.fill":"play.fill").frame(width:33,height:33).surface(18)}.help(m.playing ? L.pauseGlobe:L.rotate)
         }.buttonStyle(.plain).padding(.horizontal,27).padding(.top,5).padding(.bottom,5)
     }
 }
@@ -243,21 +255,27 @@ struct Root:View {
             switch d {case .source: SourcePicker();case .save: SavePicker();case .help: Guide()}
         }
         .sheet(item:$m.preview){shot in Viewer(shot:shot)}
-        .alert(item:$m.notice){v in Alert(title:Text(v.head),message:Text(v.text),dismissButton:.default(Text("확인")))}
+        .alert(item:$m.notice){v in Alert(title:Text(v.head),message:Text(v.text),dismissButton:.default(Text(L.ok)))}
     }
 }
 #if !ORBIT_TEST
 @main struct OrbitApp:App {
     @StateObject private var model=Store()
     var body:some Scene {
-        Window("Orbit",id:"main"){Root().environmentObject(model).tint(ice)}
+        Window("Orbit",id:"main"){Root().id(model.language).environmentObject(model).environment(\.locale,model.language.locale).tint(ice)}
             .defaultSize(width:1170,height:785).windowResizability(.contentMinSize)
             .commands {
                 CommandGroup(replacing:.newItem){
-                    Button("사진 폴더 선택…"){model.folder()}.keyboardShortcut("o").disabled(model.frozen || model.dialog != nil || model.preview != nil)
-                    Button("사진 앱 연결…"){model.photos()}.keyboardShortcut("i").disabled(model.frozen || model.dialog != nil || model.preview != nil)
+                    Button(L.openFolder){model.folder()}.keyboardShortcut("o").disabled(model.frozen || model.dialog != nil || model.preview != nil)
+                    Button(L.openLibrary){model.photos()}.keyboardShortcut("i").disabled(model.frozen || model.dialog != nil || model.preview != nil)
                 }
-                CommandGroup(replacing:.help){Button("Orbit 사용 방법"){model.dialog = .help}.disabled(model.frozen || model.dialog != nil || model.preview != nil)}
+                CommandMenu(tr("Language","Sprache","언어")) {
+                    ForEach(Language.allCases,id:\.self) { language in
+                        Button((model.language == language ? "✓  " : "") + language.name) { model.setLanguage(language) }
+                            .disabled(model.frozen || model.dialog != nil || model.preview != nil)
+                    }
+                }
+                CommandGroup(replacing:.help){Button(L.guide){model.dialog = .help}.disabled(model.frozen || model.dialog != nil || model.preview != nil)}
             }
     }
 }

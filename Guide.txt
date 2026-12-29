@@ -1,0 +1,26 @@
+Orbit 1.4 for Mac
+English  ·  Deutsch  ·  한국어
+
+ENGLISH
+Requires macOS 14 or later on Apple Silicon or Intel. Copy Orbit.app to Applications.
+Orbit is ad hoc signed and has no Apple notarization. macOS may block it.
+Try Play Results with the 19 sample photos. Choose a language at the bottom left.
+Connect Photos or Choose Folder to scan your own images. Review the reasons in Cleanup Review.
+Orbit never deletes photos. Save choices as albums or copies before closing the app.
+https://github.com/oyoungsoo97-hub/Orbit-Photos-Mac#readme
+
+DEUTSCH
+Ab macOS 14 auf Apple Silicon oder Intel. Kopiere Orbit.app nach „Programme“.
+Orbit ist lokal signiert und nicht von Apple notarisiert. macOS kann den Start blockieren.
+Wähle unten links Deutsch und teste „Ergebnis abspielen“ mit den 19 Beispielfotos.
+Öffne „Fotos verbinden“ oder „Ordner wählen“. Unter „Aufräumtipps“ findest du die Gründe.
+Orbit löscht keine Fotos. Sichere deine Auswahl vor dem Schließen als Alben oder Kopien.
+https://github.com/oyoungsoo97-hub/Orbit-Photos-Mac/blob/main/README.de.md
+
+한국어
+macOS 14 이상 Apple Silicon 및 Intel용입니다. Orbit.app을 응용 프로그램 폴더에 복사하세요.
+임시 서명 빌드로 Apple 공증을 받지 않아 macOS가 실행을 제한할 수 있습니다.
+왼쪽 아래에서 한국어를 누르고 체험 사진 19장으로 ‘결과 재생’을 눌러 보세요.
+‘사진 앱 연결’이나 ‘폴더 선택’으로 사진을 불러오고 ‘삭제 추천’에서 추천 이유를 확인하세요.
+사진은 삭제하지 않습니다. 앱을 닫기 전에 앨범이나 복사본으로 결과를 저장하세요.
+https://github.com/oyoungsoo97-hub/Orbit-Photos-Mac/blob/main/README.ko.md

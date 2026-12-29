@@ -5,17 +5,18 @@ import SQLite3
 
 // Keep the index local. No photo content, plaintext paths, OCR output or coordinates.
 private struct SavedFeatures:Codable {
-    let kind:Int,sub:String,why:String,hash:UInt64
+    let kind:Int,sub:String,why:String?,hash:UInt64
+    let evidence:Evidence?
     let quality:Double,edges:Double,black:Double,white:Double,variation:Double
     let tones:Data
     let basename:String?
     init(_ s:Shot) {
-        kind=s.kind.rawValue;sub=s.sub;why=s.insight;hash=s.dh
+        kind=s.kind.rawValue;sub=s.sub;why=nil;evidence=s.evidence;hash=s.dh
         quality=s.quality;edges=s.edges;black=s.black;white=s.white;variation=s.variation
         tones=Data(s.tones);basename=s.input.asset == nil ? nil:s.input.name
     }
     func install(_ s:Shot){
-        s.kind=Kind(rawValue:kind) ?? .other;s.sub=sub;s.insight=why;s.dh=hash
+        s.kind=Kind(rawValue:kind) ?? .other;s.sub=sub;s.evidence=evidence ?? Evidence(legacy:why ?? "",sub:sub);s.dh=hash
         s.quality=quality;s.edges=edges;s.black=black;s.white=white;s.variation=variation
         s.tones=Array(tones);s.measured=true
         if let basename{s.input.name=basename}
@@ -38,7 +39,7 @@ final class AnalysisCache {
         if let asset=source.asset {origin="asset|"+asset.localIdentifier}
         else if let url=source.url {origin="file|"+url.path}
         else {return nil}
-        let stamp="|\(change.timeIntervalSince1970.bitPattern)|\(source.size)|\(source.w)x\(source.h)|\(source.screenshot)"
+        let stamp=(source.screenshot ? "ocr2" : "")+"|\(change.timeIntervalSince1970.bitPattern)|\(source.size)|\(source.w)x\(source.h)|\(source.screenshot)"
         return Data(SHA256.hash(data:Data((version+origin+stamp).utf8)))
     }
     private var db,fetch,insert,hashUpdate:OpaquePointer?

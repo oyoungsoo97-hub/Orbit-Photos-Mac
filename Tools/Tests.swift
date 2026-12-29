@@ -83,5 +83,35 @@ import UniformTypeIdentifiers
     let second=try Writer.copy(plans,to:target){_ in}
     guard url != second,try Data(contentsOf:src.appendingPathComponent("1.jpg"))==old else {throw ScanError("overwrite")}
     print("PASS keeper, all plans, no overwrites on repeat")
+    let defaults=UserDefaults(suiteName:"orbit.test."+UUID().uuidString)!
+    defer { defaults.removeObject(forKey:Language.preference) }
+    precondition(Language.preferred(in:defaults) == .en)
+    defaults.set("unsupported",forKey:Language.preference)
+    precondition(Language.preferred(in:defaults) == .en)
+    let selected=model.marks, ids=model.library.items.map(\.id)
+    let previous=Evidence(legacy:"장면 인식 단서  산 · 바다",sub:"")
+    for lang in [Language.en,.de,.ko,.en] {
+        model.setLanguage(lang,defaults:defaults)
+        precondition(Language.preferred(in:defaults) == lang)
+        precondition(model.marks == selected && model.library.items.map(\.id) == ids)
+        precondition(receipt.protection != nil && receipt.captureType == .receipt)
+        precondition(Kind.allCases.allSatisfy{!$0.name.isEmpty})
+        if lang == .de {
+            precondition(L.allPhotos=="Alle Fotos" && previous.explanation("").contains("Berg"))
+            precondition(receipt.subtitle == "Belege & Zahlungen")
+            precondition(Evidence.scene(["citrus_fruit","night_sky"]).explanation("").contains("Zitrusfrucht"))
+            precondition(CaptureType.classify("rechnung").sensitive && CaptureType.classify("buchung").sensitive)
+        } else if lang == .en {
+            precondition(L.allPhotos=="All Photos" && previous.explanation("").contains("mountain"))
+        } else { precondition(L.allPhotos=="모든 사진") }
+    }
+    for prefix in ["Orbit 정리 ","Orbit Sorted ","Orbit Sortiert "] {
+        let path=src.appendingPathComponent(prefix+"2026-01-01 000000")
+        try fm.createDirectory(at:path,withIntermediateDirectories:true)
+        try old.write(to:path.appendingPathComponent("copy.jpg"))
+    }
+    let rescanned=try analyzer.load(folder:src,span:.all,network:false)
+    precondition(rescanned.items.count==lib.items.count)
+    print("PASS English default, language changes preserve marks, legacy evidence, localized exports excluded")
  }
 }

@@ -10,21 +10,23 @@ import CryptoKit
 enum Kind: Int, CaseIterable, Identifiable {
     case scenes, city, people, food, pet, screen, paper, other
     var id:Int { rawValue }
-    var name:String { ["자연과 풍경","여행과 도시","인물","음식과 카페","동물","스크린샷","문서","기타"][rawValue] }
+    var name:String { [L.nature,L.city,L.people,L.food,L.pets,L.screenshots,L.documents,L.other][rawValue] }
     var icon:String { ["mountain.2.fill","airplane","person.2.fill","fork.knife","pawprint.fill","rectangle.dashed","doc.text.fill","square.grid.2x2.fill"][rawValue] }
     var rgb:SIMD3<Float> { [SIMD3<Float>(0.28,0.87,0.76),SIMD3(0.37,0.67,1),SIMD3(1,0.48,0.68),SIMD3(1,0.68,0.28),SIMD3(0.8,0.62,1),SIMD3(0.57,0.85,1),SIMD3(0.82,0.9,0.44),SIMD3(0.68,0.73,0.9)][rawValue] }
     var color: Color { Color(red:Double(rgb.x),green:Double(rgb.y),blue:Double(rgb.z)) }
 }
 enum Origin { case demo, folder, photos }
 enum Page:Equatable { case space, grid, review, kind(Kind), days, advice }
-enum Span: String, CaseIterable { case month = "최근 30일", year = "올해", all = "전체 기간"
+enum Span: CaseIterable {
+    case month, year, all
+    var name:String { switch self {case .month:return L.lastMonth;case .year:return L.thisYear;case .all:return L.allDates} }
     var start:Date? { switch self {case .month: return Calendar.current.date(byAdding:.day,value:-30,to:Date())
     case .year:return Calendar.current.dateInterval(of:.year,for:Date())?.start
     case .all:return nil} }
 }
 func byteText(_ bytes:Int64)->String { ByteCountFormatter.string(fromByteCount:bytes,countStyle:.file) }
 func dayText(_ d: Date?) -> String {
-    guard let d else { return "날짜 없음" }
+    guard let d else { return L.undated }
     let c=Calendar.current.dateComponents([.year,.month,.day],from:d)
     return String(format:"%04d.%02d.%02d",c.year ?? 0,c.month ?? 0,c.day ?? 0)
 }
@@ -39,6 +41,7 @@ struct Input {
     var w=0, h=0
     var screenshot=false
     var demo:CGImage? = nil
+    var sampleIndex:Int?
     var network=false
     var changed:Date?
     var repeatedSize=false
@@ -83,7 +86,8 @@ final class Shot:Identifiable {
     var kind:Kind
     var sub:String
     var thumb:Data
-    var insight=""
+    var evidence: Evidence = .none
+    var insight: String { evidence.explanation(subtitle) }
     var incomplete=false
     var key:Data?
     var quality:Double=0
@@ -100,7 +104,8 @@ final class Shot:Identifiable {
         self.input=input;kind=input.screenshot ? .screen:.other;sub="";thumb=Data()
     }
     var preview:CGImage? { guard !thumb.isEmpty,let s=CGImageSourceCreateWithData(thumb as CFData,nil) else{return nil};return CGImageSourceCreateImageAtIndex(s,0,nil) }
-    lazy var dateName:String=dayText(input.date)
+    private lazy var dated:String = dayText(input.date)
+    var dateName:String { input.date == nil ? L.undated : dated }
     var pixels:String { "\(input.w) × \(input.h)" }
     var weight:Double { (input.favorite ? 10000 : 0) + log2(Double(max(1,input.w*input.h))) * 2.4 + log(1+quality)*4 }
 }
@@ -112,7 +117,8 @@ struct Match:Identifiable {
 struct Library {
     var id=UUID()
     var origin:Origin = .demo
-    var label="체험용 사진"
+    var label=L.samples
+    var wholeLibrary=false
     var items=[Shot]()
     var groups=[Match]()
     var proposals=[Advice]()
@@ -129,17 +135,18 @@ struct Library {
     var kinds:[Kind] { let k = byKind;return Kind.allCases.filter{k[$0] != nil} }
     var byDay:[String:[Shot]] { Dictionary(grouping:items,by:\.dateName) }
     var suggested:Set<UUID> {Set(proposals.filter{$0.autoMark}.map(\.id))}
+    static var sampleNames: [String] { [L.jeju,L.fuji,L.seoulSunset,L.summer,L.spring,L.sea,L.camera,L.flowers,L.cake,L.rice,L.morning,L.citrus,L.walk,L.nap,L.trail,L.seoul] }
     static func sample()->Library {
         var data=Library()
         guard let url=Bundle.main.url(forResource:"Demo",withExtension:"png"),let s=CGImageSourceCreateWithURL(url as CFURL,nil),let atlas=CGImageSourceCreateImageAtIndex(s,0,nil) else {return data}
         let cats:[Kind]=[.scenes,.scenes,.city,.scenes,.people,.people,.people,.people,.food,.food,.food,.food,.pet,.pet,.city,.city]
-        let names=["제주 해안","후지산","서울의 노을","여름 하늘","봄날","우리의 바다","필름 카메라","꽃밭","딸기 케이크","비빔밥","아침 카페","귤나무","산책","낮잠","숲길","서울의 밤"]
+        let names=sampleNames
         let side=CGFloat(atlas.width)/4
         for i in 0..<16 {
             let frame=CGRect(x:CGFloat(i%4)*side+2,y:CGFloat(i/4)*side+2,width:side-4,height:side-4)
             guard let pic=atlas.cropping(to:frame) else {continue}
             let d=Date(timeIntervalSince1970:1782432000-Double(i/4)*86400)
-            var input=Input(name:names[i]+".jpg",date:d,w:pic.width,h:pic.height,demo:pic)
+            var input=Input(name:names[i]+".jpg",date:d,w:pic.width,h:pic.height,demo:pic,sampleIndex:i)
             let shot=Shot(input,pic,cats[i]);shot.input.size=Int64(shot.thumb.count);data.items.append(shot)
             if [1,6,12].contains(i) {
                 let exact=i==1
@@ -207,7 +214,7 @@ struct Sample:Identifiable {
     let action:String,explain:String,detail:String
     init(_ s:Shot,photo:CGImage?,action:String,explain:String,detail:String,ready:Bool=true){
         id=s.id;self.photo=photo;name=s.input.name;day=dayText(s.input.date)
-        size=s.input.w>0 && s.input.h>0 ? s.pixels:(s.input.size>0 ? byteText(s.input.size):"크기 확인 중")
+        size=s.input.w>0 && s.input.h>0 ? s.pixels:(s.input.size>0 ? byteText(s.input.size):L.checkingSize)
         kind=ready ? s.kind:nil;self.action=action;self.explain=explain;self.detail=detail
     }
 }

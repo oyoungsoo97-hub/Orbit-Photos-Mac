@@ -1,0 +1,34 @@
+name: Bug report · Fehler melden · 오류 제보
+description: Help reproduce a problem in Orbit.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This report will be public. Omit private images, filenames and locations.
+        Dieser Bericht ist öffentlich. Bitte keine privaten Bilder, Dateinamen oder Ortsdaten angeben.
+        공개 제보입니다. 개인 사진, 파일명, 위치 정보는 제외해 주세요.
+  - type: input
+    id: version
+    attributes:
+      label: Orbit version / Version / 버전
+      placeholder: Orbit 1.4
+    validations:
+      required: true
+  - type: input
+    id: mac
+    attributes:
+      label: Mac and macOS / Mac und macOS / 맥 사양과 macOS
+      placeholder: MacBook Air M1, 8 GB, macOS 14
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps and expected result / Schritte und Erwartung / 재현 순서와 기대 결과
+      description: Include language, scan mode, approximate photo count and source if relevant.
+    validations:
+      required: true
+  - type: textarea
+    id: observed
+    attributes:
+      label: What happened? / Was ist passiert? / 어떤 일이 있었나요?
+    validations:
+      required: true

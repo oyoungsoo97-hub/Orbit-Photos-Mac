@@ -26,7 +26,7 @@ final class VisionSlot {
     lazy var text:VNRecognizeTextRequest={
         let r=VNRecognizeTextRequest()
         r.recognitionLevel = .accurate
-        r.recognitionLanguages=["ko-KR","en-US"]
+        r.recognitionLanguages=["ko-KR","en-US","de-DE"]
         r.usesLanguageCorrection=false
         r.minimumTextHeight=0.018
         return r
@@ -163,7 +163,7 @@ final class RecognitionMemo {
         if hit==nil,let key {running.insert(key)}
         lock.unlock()
         guard let r=hit else{return nil}
-        s.kind=r.kind;s.sub=r.sub;s.insight=r.insight;s.fingerprint=r.fingerprint
+        s.kind=r.kind;s.sub=r.sub;s.evidence=r.evidence;s.fingerprint=r.fingerprint
         s.quality=r.quality;s.dh=r.dh;s.tones=r.tones;s.edges=r.edges
         s.black=r.black;s.white=r.white;s.variation=r.variation;s.measured=true
         return r

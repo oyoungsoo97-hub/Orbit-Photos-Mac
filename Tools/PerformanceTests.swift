@@ -76,6 +76,12 @@ import UniformTypeIdentifiers
         try scaleTest()
         guard let snap else{throw ScanError("No visible preview")}
         try dashboard(snap,root)
+        Language.current = .de
+        let restored=try Analyzer(Stopper(),cacheRoot:cache){_ in}.load(folder:subset,span:.all,network:false)
+        precondition(restored.reused==240 && restored.items.contains{$0.insight.hasPrefix("Bildmerkmale")})
+        precondition(restored.suggested.count == next.suggested.count)
+        print("PASS all 240 results reused in German")
+        Language.current = .en
     }
     // Same decoded pixels, different files. The memo can share only inference.
     static func identicalInput(_ url:URL,_ root:URL)throws {
@@ -102,7 +108,7 @@ import UniformTypeIdentifiers
     @MainActor static func consecutiveScreens(_ root:URL)throws {
         let folder=root.appendingPathComponent("Screens")
         try FileManager.default.createDirectory(at:folder,withIntermediateDirectories:true)
-        let labels=[("BOOKING FLIGHT","예약·티켓"),("RECEIPT TOTAL","영수증·결제"),("","기타 캡처"),("MEETING","업무"),("CART","쇼핑")]
+        let labels=[("BOOKING FLIGHT","예약·티켓"),("RECEIPT TOTAL","영수증·결제"),("","기타 캡처"),("MEETING","업무"),("CART","쇼핑"),("RECHNUNG","영수증·결제"),("BUCHUNG FLUG","예약·티켓")]
         for (i,pair) in labels.enumerated(){
             let ctx=CGContext(data:nil,width:900,height:520,bitsPerComponent:8,bytesPerRow:3600,space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGImageAlphaInfo.noneSkipLast.rawValue)!
             ctx.setFillColor(gray:1,alpha:1)
@@ -112,13 +118,14 @@ import UniformTypeIdentifiers
             let line=NSAttributedString(string:pair.0,attributes:[.font:NSFont.systemFont(ofSize:68,weight:.medium),.foregroundColor:NSColor.black])
             line.draw(at:NSPoint(x:42,y:215))
             NSGraphicsContext.restoreGraphicsState()
-            let url=folder.appendingPathComponent("Screenshot-\(i).png")
+            let name=i<5 ? "Screenshot" : "Bildschirmfoto"
+            let url=folder.appendingPathComponent("\(name)-\(i).png")
             let dst=CGImageDestinationCreateWithURL(url as CFURL,UTType.png.identifier as CFString,1,nil)!
             CGImageDestinationAddImage(dst,ctx.makeImage()!,nil)
             precondition(CGImageDestinationFinalize(dst))
         }
         let lib=try Analyzer(Stopper(),workers:1){_ in}.load(folder:folder,span:.all,network:false)
-        let found=lib.items.sorted{$0.input.name<$1.input.name}.map{$0.sub}
+        let found=lib.items.sorted{$0.input.name.suffix(5)<$1.input.name.suffix(5)}.map{$0.sub}
         print("Single-slot screenshot recognition",found)
         precondition(found==labels.map{$0.1} && lib.visionFailures==0 && lib.shared==0)
     }

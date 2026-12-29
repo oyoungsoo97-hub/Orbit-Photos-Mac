@@ -2,21 +2,41 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-<key>CFBundleExecutable</key><string>Orbit</string>
-<key>CFBundleName</key><string>Orbit</string>
-<key>CFBundleDisplayName</key><string>Orbit</string>
-<key>CFBundleIdentifier</key><string>studio.yoh.orbitphotos</string>
-<key>CFBundleVersion</key><string>4</string>
-<key>CFBundleShortVersionString</key><string>1.3</string>
-<key>CFBundleIconFile</key><string>Orbit.icns</string>
-<key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleDevelopmentRegion</key><string>ko</string>
-<key>CFBundleLocalizations</key><array><string>ko</string></array>
-<key>LSMinimumSystemVersion</key><string>14.0</string>
-<key>NSHighResolutionCapable</key><true/>
-<key>NSPhotoLibraryUsageDescription</key><string>직접 고른 범위의 사진을 이 Mac에서 분류하고 유사 사진을 비교한 뒤 요청한 앨범을 만들기 위해 사진 접근이 필요합니다.</string>
-<key>NSPhotoLibraryAddUsageDescription</key><string>정리 결과를 선택한 앨범에 추가합니다.</string>
-<key>NSPrincipalClass</key><string>NSApplication</string>
-<key>LSApplicationCategoryType</key><string>public.app-category.photography</string>
+	<key>CFBundleExecutable</key>
+	<string>Orbit</string>
+	<key>CFBundleName</key>
+	<string>Orbit</string>
+	<key>CFBundleDisplayName</key>
+	<string>Orbit</string>
+	<key>CFBundleIdentifier</key>
+	<string>studio.yoh.orbitphotos</string>
+	<key>CFBundleVersion</key>
+	<string>5</string>
+	<key>CFBundleShortVersionString</key>
+	<string>1.4</string>
+	<key>CFBundleIconFile</key>
+	<string>Orbit.icns</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>en</string>
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>en</string>
+		<string>de</string>
+		<string>ko</string>
+	</array>
+	<key>LSMinimumSystemVersion</key>
+	<string>14.0</string>
+	<key>NSHighResolutionCapable</key>
+	<true/>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Orbit uses Photos to organize your selection on this Mac, compare similar photos and create albums you request.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Orbit adds selected photos to the albums you request.</string>
+	<key>NSPrincipalClass</key>
+	<string>NSApplication</string>
+	<key>LSApplicationCategoryType</key>
+	<string>public.app-category.photography</string>
 </dict>
 </plist>

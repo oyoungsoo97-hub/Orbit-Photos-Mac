@@ -36,7 +36,7 @@ final class ScanProgress {
     var failures=0
     init(_ label:String,cache:Bool,stop:Stopper,report:@escaping (Phase)->Void){
         self.stop=stop;self.report=report
-        state=Phase(title:"사진 목록 준비",cacheEnabled:cache,source:label)
+        state=Phase(title:L.list,cacheEnabled:cache,source:label)
     }
     var snapshot:Phase {lock.lock();defer{lock.unlock()};return state}
     func setExactScope(_ n:Int) {
@@ -47,7 +47,7 @@ final class ScanProgress {
         state.n+=1
         if failed {state.skipped+=1}
         if sampled,sampleID==s.id {
-            let sample=Sample(s,photo:photo,action:state.step==1 ? "후보 선별":"파일 내용 확인",explain:detail,detail:"같은 정지 이미지 데이터가 확인된 사진만 결과에 표시합니다.",ready:false)
+            let sample=Sample(s,photo:photo,action:state.step==1 ? L.screen:L.checking,explain:detail,detail:L.onlyVerified,ready:false)
             state.live=sample;state.recent.insert(sample,at:0)
             if state.recent.count>6 {state.recent.removeLast()}
             sampleID=nil;sampleImage=nil
@@ -107,9 +107,9 @@ final class ScanProgress {
             if failed {failures+=1}
             state.counts[shot.kind,default:0]+=1
             if sampleID==shot.id {
-                let info=shot.insight.isEmpty ? "뚜렷한 분류 단서가 없어 기타로 분류했어요.":shot.insight
-                let headline=failed ? "일부 인식 실패":(reused ? "이전 분석 재사용":(shared ? "같은 입력의 분석 결과 공유":"방금 분석 완료"))
-                finishSample(shot,headline,failed ? "인식하지 못한 항목은 다음 분석 때 다시 시도합니다.":info,shot.protection ?? shot.qualityHints.first ?? shot.captureHint ?? shot.details)
+                let info=shot.insight.isEmpty ? L.noClue:shot.insight
+                let headline=failed ? L.partial:(reused ? L.usedPrevious:(shared ? L.sharedAnalysis:L.justDone))
+                finishSample(shot,headline,failed ? L.retry:info,shot.protection ?? shot.qualityHints.first ?? shot.captureHint ?? shot.details)
                 emit(force:true);return
             }
         } else {state.skipped+=1}
@@ -120,7 +120,7 @@ final class ScanProgress {
         state.n=n;state.matched=matched
         if let shot,sampleID==shot.id {
             sampleImage=shot.preview
-            finishSample(shot,"유사도 비교",similar ? "이미 묶인 사진과 구도와 특징이 비슷해요.":"비슷한 장면 후보와 밝기 분포 및 이미지 특징을 비교했어요.",shot.details)
+            finishSample(shot,L.comparing,similar ? L.similarScene:L.compared,shot.details)
         }
         emit()
     }
@@ -128,8 +128,8 @@ final class ScanProgress {
         lock.lock();defer{lock.unlock()}
         workers.removeValue(forKey:lane);state.n+=1
         if sampleID==shot.id {
-            let text=shot.digest == nil ? "원본을 읽을 수 없어 동일 파일로 확정하지 않아요." : "정지 이미지의 파일 내용을 대조해 동일 사진과 비슷한 컷을 구분합니다."
-            finishSample(shot,"원본 대조",text,shot.input.size>0 ? byteText(shot.input.size):"크기 미상")
+            let text=shot.digest == nil ? L.unreadableOriginal : L.verifying
+            finishSample(shot,L.originals,text,shot.input.size>0 ? byteText(shot.input.size):L.unknownSize)
             emit(force:true);return
         }
         emit()
